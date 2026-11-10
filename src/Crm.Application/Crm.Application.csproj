@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Application layer: use cases implemented as CQRS commands (writes) and
+    queries (reads), each with its own handler and validator in its own file.
+    Depends only on Domain + abstractions; concrete tech lives in Infrastructure.
+
+    Note: the read side references the Npgsql EF provider only for
+    EF.Functions.ILike, so search queries can hit the pg_trgm GIN indexes.
+  -->
+  <ItemGroup>
+    <ProjectReference Include="..\Crm.Domain\Crm.Domain.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MediatR" />
+    <PackageReference Include="FluentValidation" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Crm.UnitTests" />
+  </ItemGroup>
+</Project>
