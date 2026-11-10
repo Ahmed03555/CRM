@@ -4,7 +4,7 @@
     queries (reads), each with its own handler and validator in its own file.
     Depends only on Domain + abstractions; concrete tech lives in Infrastructure.
 
-    Provider-agnostic: only Microsoft.EntityFrameworkCore (no SQL Server / PostgreSQL package).
+    Provider-agnostic: only EF Core + EF Core Relational (AsSplitQuery); no SQL Server package.
   -->
   <ItemGroup>
     <ProjectReference Include="..\Crm.Domain\Crm.Domain.csproj" />
@@ -15,6 +15,7 @@
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
 
   <ItemGroup>
