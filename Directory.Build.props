@@ -1,0 +1,20 @@
+<Project>
+  <!--
+    Shared build settings for every project in the solution.
+    Keeping them here (instead of copying into each .csproj) means one place to
+    upgrade the framework or tighten compiler rules as the codebase scales.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AnalysisLevel>latest</AnalysisLevel>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Smaller, faster runtime: no ICU loading, culture-invariant formatting everywhere. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Authors>Ahmed yasseer</Authors>
+    <Company>Ahmed yasseer</Company>
+    <Product>CRM Platform</Product>
+  </PropertyGroup>
+</Project>

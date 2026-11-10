@@ -1,0 +1,14 @@
+bin/
+obj/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+TestResults/
+coverage*/
+*.log
+.env
+appsettings.*.local.json
+src/Crm.Api/wwwroot/uploads/
+storage/
