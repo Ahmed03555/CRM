@@ -66,6 +66,45 @@ jobs:
       - run: npx next typegen && npx tsc --noEmit
       - run: npm run build
 
+  backup-restore:
+    name: Backup & restore drill
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build backup image
+        run: docker build -t crm-backup deploy/backup
+
+      - name: Start PostgreSQL with sample data
+        run: |
+          docker network create drill
+          docker run -d --name postgres --network drill -e POSTGRES_USER=crm -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=crm postgres:17-alpine
+          until docker exec postgres pg_isready -U crm -d crm; do sleep 1; done
+          docker exec postgres psql -U crm -d crm -c "CREATE TABLE customers(id serial primary key, name text); INSERT INTO customers(name) SELECT 'customer ' || g FROM generate_series(1, 5000) g;"
+
+      - name: Back up (encrypted with a fresh key)
+        run: |
+          mkdir -p backups files/storage && echo "attachment" > files/storage/a.txt
+          docker run --rm crm-backup sh -c "age-keygen 2>/dev/null" > key.txt
+          RECIPIENT=$(grep -o 'age1[0-9a-z]*' key.txt)
+          docker run --rm --network drill --entrypoint backup.sh \
+            -e PGHOST=postgres -e PGUSER=crm -e PGPASSWORD=pw -e PGDATABASE=crm -e BACKUP_AGE_RECIPIENT=$RECIPIENT \
+            -v $PWD/backups:/backups -v $PWD/files/storage:/data/storage:ro crm-backup
+          ls -la backups
+          # The encrypted dump must not contain readable data.
+          if grep -a -q "customer 42" backups/*db.dump.age; then echo "backup is NOT encrypted"; exit 1; fi
+
+      - name: Simulate disaster, then restore
+        run: |
+          docker exec postgres psql -U crm -d crm -c "DROP TABLE customers;"
+          TS=$(ls backups | grep -o '[0-9]\{8\}T[0-9]\{6\}Z' | head -1)
+          docker run --rm --network drill --entrypoint restore.sh \
+            -e PGHOST=postgres -e PGUSER=crm -e PGPASSWORD=pw -e PGDATABASE=crm \
+            -v $PWD/backups:/backups -v $PWD/key.txt:/run/secrets/backup-key.txt:ro crm-backup "$TS"
+          COUNT=$(docker exec postgres psql -U crm -d crm -tAc "SELECT count(*) FROM customers")
+          echo "restored rows: $COUNT"
+          test "$COUNT" = "5000"
+
   docker:
     name: Docker images
     runs-on: ubuntu-latest
@@ -82,5 +121,7 @@ jobs:
       - name: Build web image
         uses: docker/build-push-action@v6
         with: { context: web, push: false, cache-from: type=gha, cache-to: "type=gha,mode=max" }
+      - name: Build backup image
+        run: docker build -t crm-backup deploy/backup
       - name: Validate compose file
-        run: docker compose config -q
+        run: cp .env.example .env && sed -i 's/^\(POSTGRES_PASSWORD\|REDIS_PASSWORD\|JWT_SIGNING_KEY\|ADMIN_PASSWORD\|BACKUP_AGE_RECIPIENT\)=.*/\1=ci-placeholder/' .env && docker compose config -q

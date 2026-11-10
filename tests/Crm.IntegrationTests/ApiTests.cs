@@ -55,6 +55,42 @@ public sealed class ApiTests(CrmApiFactory factory) : IClassFixture<CrmApiFactor
     }
 
     [Fact]
+    public async Task Repeated_wrong_passwords_lock_the_account()
+    {
+        var client = await AuthenticatedClientAsync();
+        var email = $"lock.{Guid.NewGuid():N}@example.com";
+        var created = await client.PostAsJsonAsync("/api/v1/users",
+            new { email, fullName = "Lock Test", password = "Passw0rd!", role = "Support" });
+        created.StatusCode.ShouldBe(HttpStatusCode.Created);
+
+        var anonymous = factory.CreateClient();
+        HttpResponseMessage last = null!;
+        for (var i = 0; i < 5; i++)
+        {
+            last = await anonymous.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "wrong-password" });
+        }
+
+        last.StatusCode.ShouldBe(HttpStatusCode.Forbidden);
+        // Even the CORRECT password is refused while locked.
+        (await anonymous.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Passw0rd!" })).StatusCode
+            .ShouldBe(HttpStatusCode.Forbidden);
+
+        var userId = (await created.Content.ReadFromJsonAsync<Created>(Json))!.Id;
+        (await client.PostAsync($"/api/v1/users/{userId}/unlock", null)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await anonymous.PostAsJsonAsync("/api/v1/auth/login", new { email, password = "Passw0rd!" })).StatusCode
+            .ShouldBe(HttpStatusCode.OK);
+    }
+
+    [Fact]
+    public async Task Responses_carry_security_headers()
+    {
+        var response = await factory.CreateClient().GetAsync("/health/live");
+        response.Headers.GetValues("X-Content-Type-Options").ShouldContain("nosniff");
+        response.Headers.GetValues("X-Frame-Options").ShouldContain("DENY");
+        response.Headers.GetValues("Content-Security-Policy").Single().ShouldContain("default-src 'none'");
+    }
+
+    [Fact]
     public async Task Company_lifecycle_create_list_get_duplicate_delete()
     {
         var client = await AuthenticatedClientAsync();

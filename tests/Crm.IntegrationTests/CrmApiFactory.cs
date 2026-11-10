@@ -26,6 +26,7 @@ public sealed class CrmApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
         builder.UseSetting("Seed:AdminEmail", AdminEmail);
         builder.UseSetting("Seed:AdminPassword", AdminPassword);
         builder.UseSetting("Jwt:SigningKey", "integration-tests-signing-key-that-is-long-enough-1234567890");
+        builder.UseSetting("RateLimiting:AuthPermitsPerMinute", "1000"); // many logins per test run
         builder.UseSetting("Storage:RootPath", Path.Combine(Path.GetTempPath(), "crm-tests-storage"));
     }
 
