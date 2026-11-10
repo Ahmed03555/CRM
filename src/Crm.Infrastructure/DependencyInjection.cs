@@ -47,8 +47,9 @@ public static class DependencyInjection
     {
         var writeConnection = BuildConnectionString(configuration.GetConnectionString("Database")
             ?? throw new InvalidOperationException("ConnectionStrings:Database is missing."));
-        // Reads can be served by a streaming replica; falls back to the primary.
-        var readConnection = BuildConnectionString(configuration.GetConnectionString("ReadReplica") ?? writeConnection);
+        // Reads can be served by a streaming replica; falls back to the primary when not configured.
+        var replica = configuration.GetConnectionString("ReadReplica");
+        var readConnection = string.IsNullOrWhiteSpace(replica) ? writeConnection : BuildConnectionString(replica);
 
         services.AddSingleton<AuditingInterceptor>();
         services.AddSingleton<OutboxInterceptor>();
