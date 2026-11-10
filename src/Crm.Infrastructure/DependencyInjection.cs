@@ -62,6 +62,7 @@ public static class DependencyInjection
                     .EnableRetryOnFailure(maxRetryCount: 3)          // transient network blips
                     .CommandTimeout(30)
                     .MigrationsHistoryTable("__ef_migrations_history"))
+                .ConfigureWarnings(IgnoreIntentionalWarnings)
                 .AddInterceptors(
                     sp.GetRequiredService<AuditingInterceptor>(),
                     sp.GetRequiredService<OutboxInterceptor>(),
@@ -72,6 +73,7 @@ public static class DependencyInjection
         {
             options.UseNpgsql(readConnection, npgsql => npgsql.EnableRetryOnFailure(3).CommandTimeout(30))
                 .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
+                .ConfigureWarnings(IgnoreIntentionalWarnings)
                 .AddInterceptors(sp.GetRequiredService<SlowQueryInterceptor>());
         }, poolSize: 512);
 
@@ -80,6 +82,14 @@ public static class DependencyInjection
         services.AddScoped<IReadDbContext>(sp => sp.GetRequiredService<IDbContextFactory<ReadDbContext>>().CreateDbContext());
         services.AddScoped<ProcessOutboxJob>();
     }
+
+    /// <summary>
+    /// Company.Address is an OPTIONAL value object stored in the company row: when every address
+    /// column is NULL there simply is no address — exactly the behaviour EF warns about, so the
+    /// warning is silenced on purpose.
+    /// </summary>
+    private static void IgnoreIntentionalWarnings(Microsoft.EntityFrameworkCore.Diagnostics.WarningsConfigurationBuilder warnings) =>
+        warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.OptionalDependentWithoutIdentifyingPropertyWarning);
 
     /// <summary>
     /// Npgsql CONNECTION POOLING: physical connections are kept open and reused.

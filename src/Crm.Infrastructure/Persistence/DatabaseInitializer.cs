@@ -28,6 +28,8 @@ public static class DatabaseInitializer
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
         var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DatabaseInitializer));
 
+        await WaitForDatabaseAsync(db, logger, cancellationToken);
+
         if (db.Database.GetMigrations().Any())
         {
             await db.Database.MigrateAsync(cancellationToken);
@@ -44,6 +46,37 @@ public static class DatabaseInitializer
 
         await SeedAsync(db, scope.ServiceProvider, cancellationToken);
         logger.LogInformation("Database is ready");
+    }
+
+    /// <summary>
+    /// The database container may still be starting (docker compose, Kubernetes) → retry with
+    /// back-off for ~30 s, then fail with a message that says exactly what to do.
+    /// </summary>
+    private static async Task WaitForDatabaseAsync(ApplicationDbContext db, ILogger logger, CancellationToken ct)
+    {
+        const int attempts = 6;
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await db.Database.OpenConnectionAsync(ct);
+                await db.Database.CloseConnectionAsync();
+                return;
+            }
+            catch (Exception ex) when (ex is Npgsql.NpgsqlException or System.Net.Sockets.SocketException or TimeoutException)
+            {
+                var target = db.Database.GetDbConnection().DataSource;
+                if (attempt == attempts)
+                {
+                    throw new InvalidOperationException(
+                        $"PostgreSQL is not reachable at '{target}'. Start it first — for local development run: " +
+                        "docker compose -f docker-compose.dev.yml up -d   (or fix ConnectionStrings:Database).", ex);
+                }
+
+                logger.LogWarning("PostgreSQL at {Target} not reachable yet (attempt {Attempt}/{Attempts}), retrying…", target, attempt, attempts);
+                await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
+            }
+        }
     }
 
     private static async Task SeedAsync(ApplicationDbContext db, IServiceProvider services, CancellationToken ct)
