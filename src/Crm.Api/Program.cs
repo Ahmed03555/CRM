@@ -22,6 +22,7 @@ using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+ProductionSafety.Validate(builder.Configuration, builder.Environment);
 
 // ---------- Layers ----------
 builder.Services.AddApplication();
@@ -57,6 +58,14 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
+});
+
+// HTTPS only in production: browsers remember it for a year (HSTS).
+builder.Services.AddHsts(o =>
+{
+    o.MaxAge = TimeSpan.FromDays(365);
+    o.IncludeSubDomains = true;
+    o.Preload = true;
 });
 
 builder.Services.AddCors(o => o.AddDefaultPolicy(p => p
@@ -122,7 +131,11 @@ builder.Services.AddRateLimiter(o =>
     // Brute-force protection on login/refresh.
     o.AddPolicy(RateLimitPolicies.Auth, ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "anon",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = builder.Configuration.GetValue("RateLimiting:AuthPermitsPerMinute", 10),
+            Window = TimeSpan.FromMinutes(1)
+        }));
 });
 
 var app = builder.Build();
@@ -141,15 +154,29 @@ if (app.Configuration.GetValue("Database:InitializeOnStartup", app.Environment.I
 
 // ---------- Middleware (order matters) ----------
 app.UseForwardedHeaders();
+if (app.Environment.IsProduction())
+{
+    app.UseHsts();
+}
+
 app.UseExceptionHandler();
 app.UseResponseCompression();
 
 app.Use(async (ctx, next) =>
 {
-    // Basic security headers for every response.
-    ctx.Response.Headers.XContentTypeOptions = "nosniff";
-    ctx.Response.Headers.XFrameOptions = "DENY";
-    ctx.Response.Headers["Referrer-Policy"] = "no-referrer";
+    // Security headers for every response. The API only returns JSON/files, so the CSP can
+    // forbid everything (no scripts, no framing) — any injected HTML would be inert.
+    var headers = ctx.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    headers.XFrameOptions = "DENY";
+    headers["Referrer-Policy"] = "no-referrer";
+    if (!ctx.Request.Path.StartsWithSegments("/scalar") && !ctx.Request.Path.StartsWithSegments("/jobs"))
+    {
+        headers.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'"; // UI pages (docs, jobs) need scripts
+    }
+
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    headers["Cross-Origin-Resource-Policy"] = "same-site";
     await next();
 });
 

@@ -2,6 +2,7 @@ using Crm.Api.Infrastructure;
 using Crm.Application.Features.Users.CreateUser;
 using Crm.Application.Features.Users.GetUsers;
 using Crm.Application.Features.Users.Teams;
+using Crm.Application.Features.Users.UnlockUser;
 using Crm.Application.Features.Users.UpdateUser;
 using MediatR;
 
@@ -22,6 +23,10 @@ internal sealed class UsersEndpoints : IEndpointGroup
 
         users.MapPut("/{id:guid}", async (Guid id, UpdateUserCommand command, ISender sender, CancellationToken ct) =>
                 (await sender.Send(command with { Id = id }, ct)).ToHttp())
+            .RequireAuthorization(Policies.Admin);
+
+        users.MapPost("/{id:guid}/unlock", async (Guid id, ISender sender, CancellationToken ct) =>
+                (await sender.Send(new UnlockUserCommand(id), ct)).ToHttp())
             .RequireAuthorization(Policies.Admin);
 
         var teams = app.MapGroup("/teams").WithTags("Teams");
