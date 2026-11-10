@@ -136,7 +136,7 @@ Handler
 | **Lazy loading** | Charts (`next/dynamic`), SignalR client (on idle), images `loading="lazy"` |
 | **No unnecessary re-renders** | React Compiler auto-memoisation, optimistic UI on the board |
 | **No duplicated API code** | One `ToHttp()` mapper, endpoint groups bind commands/queries directly, one front-end data layer + one generic BFF proxy |
-| **Runtime** | Server GC, Tiered PGO, invariant globalization, source-generated logging |
+| **Runtime** | Server GC, Tiered PGO, source-generated logging |
 
 ---
 

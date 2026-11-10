@@ -11,8 +11,8 @@
     <LangVersion>latest</LangVersion>
     <AnalysisLevel>latest</AnalysisLevel>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <!-- Smaller, faster runtime: no ICU loading, culture-invariant formatting everywhere. -->
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Microsoft.Data.SqlClient needs ICU (collations / culture-aware conversions) → globalization stays ON. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <Authors>Ahmed yasseer</Authors>
     <Company>Ahmed yasseer</Company>
     <Product>CRM Platform</Product>
