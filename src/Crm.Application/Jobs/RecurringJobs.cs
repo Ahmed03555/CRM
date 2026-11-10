@@ -112,10 +112,12 @@ public sealed class TicketSlaMonitorJob(IApplicationDbContext db, NotificationDi
 /// <summary>Daily: deletes expired / revoked refresh tokens older than 30 days (keeps the table small).</summary>
 public sealed class RefreshTokenCleanupJob(IApplicationDbContext db, TimeProvider timeProvider)
 {
-    public Task<int> RunAsync(CancellationToken cancellationToken)
+    public async Task RunAsync(CancellationToken cancellationToken)
     {
         var cutoff = timeProvider.GetUtcNow().UtcDateTime.AddDays(-30);
-        return db.RefreshTokens
+
+        // Set-based DELETE: one statement, no rows loaded into memory.
+        await db.RefreshTokens
             .Where(t => t.ExpiresAtUtc < cutoff || (t.RevokedAtUtc != null && t.RevokedAtUtc < cutoff))
             .ExecuteDeleteAsync(cancellationToken);
     }
