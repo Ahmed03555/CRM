@@ -60,15 +60,15 @@ internal sealed class GetDashboardQueryHandler(IReadDbContextFactory factory, IC
         var pipelineTask = Run(db => Deals(db, ownerId)
             .Where(d => d.Status == DealStatus.Open && db.Pipelines.Any(p => p.Id == d.PipelineId && p.IsDefault))
             .GroupBy(d => new { d.Stage!.Name, d.Stage.Order })
+            .OrderBy(g => g.Key.Order) // order on the group key: SQL can't sort by a DTO constructor
             .Select(g => new StageSummaryDto(g.Key.Name, g.Key.Order, g.Count(), g.Sum(d => d.Amount)))
-            .OrderBy(s => s.Order)
             .ToListAsync(ct), ct);
 
         var revenueTask = Run(db => Deals(db, ownerId)
             .Where(d => d.Status == DealStatus.Won && d.ClosedAtUtc >= yearAgo)
             .GroupBy(d => new { d.ClosedAtUtc!.Value.Year, d.ClosedAtUtc.Value.Month })
+            .OrderBy(g => g.Key.Year).ThenBy(g => g.Key.Month)
             .Select(g => new MonthlyRevenueDto(g.Key.Year, g.Key.Month, g.Sum(d => d.Amount)))
-            .OrderBy(r => r.Year).ThenBy(r => r.Month)
             .ToListAsync(ct), ct);
 
         var sourcesTask = Run(db => db.Leads
