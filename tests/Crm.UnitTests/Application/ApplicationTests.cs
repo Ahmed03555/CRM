@@ -18,7 +18,7 @@ public sealed class ValidationBehaviorTests
         var command = new CreateCompanyCommand("", null, null, -1, null, null, null, null, null, null);
         var handlerCalled = false;
 
-        var result = await behavior.Handle(command, () =>
+        var result = await behavior.Handle(command, _ =>
         {
             handlerCalled = true;
             return Task.FromResult(Result.Success(Guid.NewGuid()));
@@ -37,7 +37,7 @@ public sealed class ValidationBehaviorTests
         var command = new CreateCompanyCommand("Acme", "acme.com", null, 10, null, null, null, null, null, ["b2b"]);
         var id = Guid.NewGuid();
 
-        var result = await behavior.Handle(command, () => Task.FromResult(Result.Success(id)), CancellationToken.None);
+        var result = await behavior.Handle(command, _ => Task.FromResult(Result.Success(id)), CancellationToken.None);
 
         result.Value.ShouldBe(id);
     }
