@@ -19,8 +19,16 @@ internal static class ConfigurationExtensions
         builder.Ignore(e => e.DomainEvents);
     }
 
-    /// <summary>Trigram GIN index → ILIKE '%term%' becomes an index scan instead of a full table scan.</summary>
+    /// <summary>
+    /// Trigram GIN index → ILIKE '%term%' becomes an index scan instead of a full table scan.
+    /// It gets its OWN name so EF keeps it separate from a unique/B-tree index on the same column.
+    /// </summary>
     public static IndexBuilder<T> HasTrigramIndex<T>(this EntityTypeBuilder<T> builder, System.Linq.Expressions.Expression<Func<T, object?>> column)
-        where T : class =>
-        builder.HasIndex(column).HasMethod("gin").HasOperators("gin_trgm_ops");
+        where T : class
+    {
+        var body = column.Body is System.Linq.Expressions.UnaryExpression unary ? unary.Operand : column.Body;
+        var member = ((System.Linq.Expressions.MemberExpression)body).Member.Name;
+
+        return builder.HasIndex(column, $"IX_{typeof(T).Name}_{member}_Trgm").HasMethod("gin").HasOperators("gin_trgm_ops");
+    }
 }
