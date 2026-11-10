@@ -35,15 +35,22 @@ internal static class ModelConventions
 
             foreach (var property in entity.GetProperties())
             {
+                // Owned types (e.g. Address) share the owner's row: their key IS the owner's "id" column.
+                if (entity.IsOwned() && property.IsPrimaryKey())
+                {
+                    property.SetColumnName("id");
+                    continue;
+                }
+
                 property.SetColumnName(ToSnakeCase(property.GetColumnName()));
             }
 
-            foreach (var key in entity.GetKeys())
+            foreach (var key in entity.GetKeys().Where(_ => !entity.IsOwned()))
             {
                 key.SetName(ToSnakeCase(key.GetName()!));
             }
 
-            foreach (var fk in entity.GetForeignKeys())
+            foreach (var fk in entity.GetForeignKeys().Where(_ => !entity.IsOwned()))
             {
                 fk.SetConstraintName(ToSnakeCase(fk.GetConstraintName()!));
             }
