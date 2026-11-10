@@ -12,3 +12,9 @@ coverage*/
 appsettings.*.local.json
 src/Crm.Api/wwwroot/uploads/
 storage/
+
+# local backups and private keys
+backups/
+backup-key.txt
+*.age
+.env

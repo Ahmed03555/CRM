@@ -1,13 +1,25 @@
 # Full production-like stack:
-#   lb (nginx) → 3x api, 2x web ; 2x worker ; PostgreSQL ; Redis ; Jaeger (OpenTelemetry)
-# Run:  docker compose up -d --build      → http://localhost:8080  (admin@crm.local / Admin123!)
+#   lb (nginx) → 3x api, 2x web ; 2x worker ; PostgreSQL ; Redis ; Jaeger ; encrypted backups
+# Run:  cp .env.example .env  (fill in the secrets)  →  docker compose up -d --build  →  http://localhost:8080
+#
+# Security model:
+#  - every secret comes from .env and is REQUIRED (compose refuses to start without it)
+#  - PostgreSQL and Redis live on an INTERNAL network: no published ports, no internet access
+#  - app containers run as non-root, with all Linux capabilities dropped and no privilege escalation
 name: crm
 
+x-hardened: &hardened
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
+
 x-dotnet-env: &dotnet-env
-  ConnectionStrings__Database: Host=postgres;Database=crm;Username=crm;Password=${POSTGRES_PASSWORD:-crm}
-  ConnectionStrings__ReadReplica: Host=postgres;Database=crm;Username=crm;Password=${POSTGRES_PASSWORD:-crm}
-  ConnectionStrings__Redis: redis:6379
-  Jwt__SigningKey: ${JWT_SIGNING_KEY:-local-dev-signing-key-change-me-0123456789abcdef}
+  ConnectionStrings__Database: Host=postgres;Database=crm;Username=crm;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  ConnectionStrings__ReadReplica: Host=postgres;Database=crm;Username=crm;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+  ConnectionStrings__Redis: redis:6379,password=${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+  Jwt__SigningKey: ${JWT_SIGNING_KEY:?set JWT_SIGNING_KEY in .env (64+ random chars)}
+  Seed__AdminEmail: ${ADMIN_EMAIL:-admin@crm.local}
+  Seed__AdminPassword: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
   Storage__RootPath: /data/storage
   Storage__PublicBaseUrl: /files
   App__PublicUrl: http://localhost:8080
@@ -21,12 +33,15 @@ services:
     environment:
       POSTGRES_DB: crm
       POSTGRES_USER: crm
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-crm}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
     command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./deploy/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
     shm_size: 1g
+    networks: [data]
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U crm -d crm"]
       interval: 5s
@@ -34,18 +49,38 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+      - --maxmemory
+      - 512mb
+      - --maxmemory-policy
+      - allkeys-lru
+      - --save
+      - ""
+      - --rename-command
+      - FLUSHALL
+      - ""
+      - --rename-command
+      - CONFIG
+      - ""
+    networks: [data]
+    restart: unless-stopped
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping"]
       interval: 5s
       retries: 20
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
 
   jaeger:
     image: jaegertracing/all-in-one:1.62.0
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
+    networks: [data, app]   # a container only on an internal network cannot publish ports
     ports:
-      - "16686:16686"   # traces UI
+      - "127.0.0.1:16686:16686"   # traces UI — only reachable from the host itself
 
   # One-shot: applies migrations + seed so the API replicas never race on it.
   migrator:
@@ -53,15 +88,18 @@ services:
     image: crm-api
     command: ["--migrate-only"]
     environment: *dotnet-env
+    networks: [data]
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     restart: "no"
 
   api:
+    <<: *hardened
     image: crm-api
     environment: *dotnet-env
     volumes: [storage:/data/storage]
+    networks: [data, app]
     depends_on:
       migrator: { condition: service_completed_successfully }
     deploy:
@@ -69,15 +107,19 @@ services:
       resources: { limits: { cpus: "1.0", memory: 768m } }
 
   worker:
+    <<: *hardened
     build: { context: ., dockerfile: src/Crm.Worker/Dockerfile }
     environment: *dotnet-env
     volumes: [storage:/data/storage]
+    networks: [data, app]   # app network = outbound internet for SMTP / webhooks
     depends_on:
       migrator: { condition: service_completed_successfully }
     deploy:
       replicas: 2
 
   web:
+    <<: *hardened
+    networks: [app]
     build:
       context: ./web
       args:
@@ -89,6 +131,8 @@ services:
 
   lb:
     image: nginx:1.27-alpine
+    networks: [app]
+    restart: unless-stopped
     volumes:
       - ./deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - edgecache:/var/cache/nginx
@@ -98,6 +142,41 @@ services:
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost/nginx-health"]
       interval: 10s
+
+  # Encrypted nightly backups of the database + uploaded files (see README → Backups).
+  backup:
+    build: ./deploy/backup
+    environment:
+      PGHOST: postgres
+      PGUSER: crm
+      PGDATABASE: crm
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:?set BACKUP_AGE_RECIPIENT (age public key) in .env}
+      BACKUP_CRON: ${BACKUP_CRON:-0 2 * * *}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_ON_START: "true"
+      BACKUP_S3_URI: ${BACKUP_S3_URI:-}
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      AWS_ACCESS_KEY_ID: ${BACKUP_S3_ACCESS_KEY:-}
+      AWS_SECRET_ACCESS_KEY: ${BACKUP_S3_SECRET_KEY:-}
+    volumes:
+      - storage:/data/storage:ro
+      - ${BACKUP_HOST_DIR:-./backups}:/backups
+    networks: [data, app]   # app network only for the optional off-site upload
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+    healthcheck:
+      # unhealthy if no successful backup in the last 26 hours
+      test: ["CMD-SHELL", "test -f /backups/.last_success && [ $$(( $$(date +%s) - $$(cat /backups/.last_success) )) -lt 93600 ]"]
+      interval: 5m
+      start_period: 10m
+
+networks:
+  # No internet, no published ports: only containers on this network can reach PostgreSQL/Redis.
+  data:
+    internal: true
+  app:
 
 volumes:
   pgdata:
