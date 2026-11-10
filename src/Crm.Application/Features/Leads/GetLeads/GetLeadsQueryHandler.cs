@@ -26,9 +26,9 @@ internal sealed class GetLeadsQueryHandler(IReadDbContext db, ICacheService cach
 
         var query = db.Leads
             .WhereIf(hasSearch, l =>
-                EF.Functions.ILike(l.FirstName + " " + l.LastName, pattern) ||
-                (l.Email != null && EF.Functions.ILike(l.Email, pattern)) ||
-                (l.CompanyName != null && EF.Functions.ILike(l.CompanyName, pattern)))
+                EF.Functions.Like(l.FirstName + " " + l.LastName, pattern, Like.Escape) ||
+                (l.Email != null && EF.Functions.Like(l.Email, pattern, Like.Escape)) ||
+                (l.CompanyName != null && EF.Functions.Like(l.CompanyName, pattern, Like.Escape)))
             .WhereIf(request.Status.HasValue, l => l.Status == request.Status)
             .WhereIf(request.Source.HasValue, l => l.Source == request.Source)
             .WhereIf(request.OwnerId.HasValue, l => l.OwnerId == request.OwnerId)

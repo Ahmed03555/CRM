@@ -43,7 +43,7 @@ public sealed record DealDetailsDto(
     List<string> Tags,
     List<DealLineItemDto> LineItems,
     DateTime CreatedAtUtc,
-    uint Version);
+    ulong Version);
 
 /// <summary>Kanban card — deliberately tiny so a board with hundreds of deals stays light.</summary>
 public sealed record DealCardDto(Guid Id, string Title, decimal Amount, string Currency, string? CompanyName, Guid OwnerId, DateOnly? ExpectedCloseDate);

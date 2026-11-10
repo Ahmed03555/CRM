@@ -14,7 +14,7 @@ public sealed record UpdateDealCommand(
     Guid OwnerId,
     DateOnly? ExpectedCloseDate,
     IReadOnlyList<string>? Tags,
-    uint? Version) : ICommand, ICacheInvalidator
+    ulong? Version) : ICommand, ICacheInvalidator
 {
     public IEnumerable<string> CacheTags => [CacheTag.Deals, CacheTag.Companies, CacheTag.Contacts, CacheTag.Search, CacheTag.Dashboard];
 }

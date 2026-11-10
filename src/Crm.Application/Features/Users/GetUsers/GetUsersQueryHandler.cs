@@ -14,7 +14,7 @@ internal sealed class GetUsersQueryHandler(IReadDbContext db) : IQueryHandler<Ge
         var pattern = hasSearch ? request.Search!.ToContainsPattern() : string.Empty;
 
         var page = await db.Users
-            .WhereIf(hasSearch, u => EF.Functions.ILike(u.FullName, pattern) || EF.Functions.ILike(u.Email, pattern))
+            .WhereIf(hasSearch, u => EF.Functions.Like(u.FullName, pattern, Like.Escape) || EF.Functions.Like(u.Email, pattern, Like.Escape))
             .WhereIf(request.Role.HasValue, u => u.Role == request.Role)
             .WhereIf(request.TeamId.HasValue, u => u.TeamId == request.TeamId)
             .WhereIf(request.IsActive.HasValue, u => u.IsActive == request.IsActive)

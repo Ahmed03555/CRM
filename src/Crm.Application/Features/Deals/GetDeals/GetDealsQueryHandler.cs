@@ -25,7 +25,7 @@ internal sealed class GetDealsQueryHandler(IReadDbContext db, ICacheService cach
         var pattern = hasSearch ? r.Search!.ToContainsPattern() : string.Empty;
 
         var query = db.Deals
-            .WhereIf(hasSearch, d => EF.Functions.ILike(d.Title, pattern))
+            .WhereIf(hasSearch, d => EF.Functions.Like(d.Title, pattern, Like.Escape))
             .WhereIf(r.PipelineId.HasValue, d => d.PipelineId == r.PipelineId)
             .WhereIf(r.StageId.HasValue, d => d.StageId == r.StageId)
             .WhereIf(r.Status.HasValue, d => d.Status == r.Status)

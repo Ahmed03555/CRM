@@ -4,8 +4,7 @@
     queries (reads), each with its own handler and validator in its own file.
     Depends only on Domain + abstractions; concrete tech lives in Infrastructure.
 
-    Note: the read side references the Npgsql EF provider only for
-    EF.Functions.ILike, so search queries can hit the pg_trgm GIN indexes.
+    Provider-agnostic: only Microsoft.EntityFrameworkCore (no SQL Server / PostgreSQL package).
   -->
   <ItemGroup>
     <ProjectReference Include="..\Crm.Domain\Crm.Domain.csproj" />
@@ -16,7 +15,6 @@
     <PackageReference Include="FluentValidation" />
     <PackageReference Include="FluentValidation.DependencyInjectionExtensions" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
   </ItemGroup>
 
   <ItemGroup>

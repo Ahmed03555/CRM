@@ -22,7 +22,7 @@ internal sealed class GetTicketsQueryHandler(IReadDbContext db, TimeProvider tim
         long? number = hasSearch && long.TryParse(r.Search!.Replace("TCK-", "", StringComparison.OrdinalIgnoreCase), out var n) ? n : null;
 
         var page = await db.Tickets
-            .WhereIf(hasSearch, t => EF.Functions.ILike(t.Subject, pattern) || (number != null && t.Number == number))
+            .WhereIf(hasSearch, t => EF.Functions.Like(t.Subject, pattern, Like.Escape) || (number != null && t.Number == number))
             .WhereIf(r.Status.HasValue, t => t.Status == r.Status)
             .WhereIf(r.Priority.HasValue, t => t.Priority == r.Priority)
             .WhereIf(r.AssigneeId.HasValue, t => t.AssigneeId == r.AssigneeId)

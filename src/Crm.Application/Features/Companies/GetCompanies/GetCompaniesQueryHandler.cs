@@ -32,7 +32,7 @@ internal sealed class GetCompaniesQueryHandler(IReadDbContext db, ICacheService 
 
         var query = db.Companies
             // ILIKE '%term%' is served by the pg_trgm GIN index on name / domain.
-            .WhereIf(hasSearch, c => EF.Functions.ILike(c.Name, pattern) || (c.Domain != null && EF.Functions.ILike(c.Domain, pattern)))
+            .WhereIf(hasSearch, c => EF.Functions.Like(c.Name, pattern, Like.Escape) || (c.Domain != null && EF.Functions.Like(c.Domain, pattern, Like.Escape)))
             .WhereIf(!string.IsNullOrWhiteSpace(request.Industry), c => c.Industry == request.Industry)
             .WhereIf(request.OwnerId.HasValue, c => c.OwnerId == request.OwnerId)
             // tags @> ARRAY['vip'] uses the GIN index on the text[] column.

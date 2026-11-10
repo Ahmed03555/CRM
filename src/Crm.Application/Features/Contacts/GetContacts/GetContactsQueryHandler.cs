@@ -28,9 +28,9 @@ internal sealed class GetContactsQueryHandler(IReadDbContext db, ICacheService c
         var query = db.Contacts
             // Trigram GIN indexes make these ILIKE '%x%' searches index-backed.
             .WhereIf(hasSearch, c =>
-                EF.Functions.ILike(c.FirstName + " " + c.LastName, pattern) ||
-                (c.Email != null && EF.Functions.ILike(c.Email, pattern)) ||
-                (c.Phone != null && EF.Functions.ILike(c.Phone, pattern)))
+                EF.Functions.Like(c.FirstName + " " + c.LastName, pattern, Like.Escape) ||
+                (c.Email != null && EF.Functions.Like(c.Email, pattern, Like.Escape)) ||
+                (c.Phone != null && EF.Functions.Like(c.Phone, pattern, Like.Escape)))
             .WhereIf(request.CompanyId.HasValue, c => c.CompanyId == request.CompanyId)
             .WhereIf(request.OwnerId.HasValue, c => c.OwnerId == request.OwnerId)
             .WhereIf(!string.IsNullOrEmpty(tag), c => c.Tags.Contains(tag!));

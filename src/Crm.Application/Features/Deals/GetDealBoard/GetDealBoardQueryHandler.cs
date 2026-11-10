@@ -73,7 +73,7 @@ internal sealed class GetDealBoardQueryHandler(IReadDbContextFactory factory, IC
     }
 
     /// <summary>
-    /// Top-N cards per stage in ONE statement (PostgreSQL LATERAL join generated from
+    /// Top-N cards per stage in ONE statement (SQL Server CROSS APPLY generated from
     /// SelectMany + Take) instead of one query per column (classic N+1).
     /// </summary>
     private async Task<List<StageCard>> LoadCardsAsync(Guid pipelineId, Guid? ownerId, int take, CancellationToken ct)

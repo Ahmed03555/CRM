@@ -60,7 +60,7 @@ public static class QueryableExtensions
 }
 
 /// <summary>
-/// Keyset pagination on UUID v7 ids. Because v7 ids are time-ordered, "id &lt; cursor"
+/// Keyset pagination on sequential ids. Because ids are time-ordered (see SequentialGuid), "id &lt; cursor"
 /// ORDER BY id DESC gives a newest-first feed that is an index seek on the primary key —
 /// constant speed no matter how deep the user scrolls (OFFSET gets slower every page).
 /// </summary>
@@ -90,4 +90,10 @@ public static class CursorPaging
         var next = hasMore ? Encode(idSelector(rows[^1])) : null;
         return new CursorPage<T>(rows, next, hasMore);
     }
+}
+
+/// <summary>Escape character used by <see cref="QueryableExtensions.ToContainsPattern"/> for LIKE wildcards.</summary>
+public static class Like
+{
+    public const string Escape = "\\";
 }

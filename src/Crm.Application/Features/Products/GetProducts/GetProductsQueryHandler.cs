@@ -21,7 +21,7 @@ internal sealed class GetProductsQueryHandler(IReadDbContext db, ICacheService c
 
                 return db.Products
                     .WhereIf(request.ActiveOnly, p => p.IsActive)
-                    .WhereIf(hasSearch, p => EF.Functions.ILike(p.Name, pattern) || EF.Functions.ILike(p.Sku, pattern))
+                    .WhereIf(hasSearch, p => EF.Functions.Like(p.Name, pattern, Like.Escape) || EF.Functions.Like(p.Sku, pattern, Like.Escape))
                     .OrderBy(p => p.Name).ThenBy(p => p.Id)
                     .Select(p => new ProductDto(p.Id, p.Name, p.Sku, p.Description, p.UnitPrice, p.Currency, p.IsActive))
                     .ToPagedResultAsync(request.Page, request.PageSize, ct);
