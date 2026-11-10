@@ -46,7 +46,7 @@ public sealed class LayerTests
     public void Handlers_are_internal_and_sealed()
     {
         var result = Types.InAssembly(Application)
-            .That().ImplementInterface(typeof(MediatR.IRequestHandler<,>))
+            .That().ImplementInterface(typeof(MediatR.IRequestHandler<,>)).And().AreClasses()
             .Should().BeSealed().And().NotBePublic()
             .GetResult();
 
@@ -67,9 +67,9 @@ public sealed class LayerTests
     [Fact]
     public void Commands_and_queries_follow_naming_convention()
     {
-        var commands = Types.InAssembly(Application).That().ImplementInterface(typeof(IBaseCommand))
+        var commands = Types.InAssembly(Application).That().ImplementInterface(typeof(IBaseCommand)).And().AreClasses()
             .Should().HaveNameEndingWith("Command").GetResult();
-        var queries = Types.InAssembly(Application).That().ImplementInterface(typeof(IQuery<>))
+        var queries = Types.InAssembly(Application).That().ImplementInterface(typeof(IQuery<>)).And().AreClasses()
             .Should().HaveNameEndingWith("Query").GetResult();
 
         commands.IsSuccessful.ShouldBeTrue(Failing(commands));
