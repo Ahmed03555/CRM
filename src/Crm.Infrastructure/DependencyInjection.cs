@@ -33,7 +33,7 @@ public static class DependencyInjection
 
         services.AddPersistence(configuration);
         var redis = services.AddRedis(configuration);
-        services.AddCaching(configuration, redis);
+        services.AddCaching(redis);
         services.AddBackgroundJobs(configuration);
         services.AddIdentityServices(configuration);
         services.AddExternalServices(configuration);
@@ -97,7 +97,11 @@ public static class DependencyInjection
         AutoPrepareMinUsages = 2
     }.ConnectionString;
 
-    private static IConnectionMultiplexer? AddRedis(this IServiceCollection services, IConfiguration configuration)
+    /// <summary>
+    /// Shared multiplexer for data-protection keys. The cache and the SignalR backplane each own
+    /// their OWN connection (they dispose it on shutdown, so it must not be shared).
+    /// </summary>
+    private static ConfigurationOptions? AddRedis(this IServiceCollection services, IConfiguration configuration)
     {
         var connectionString = configuration.GetConnectionString("Redis");
         if (string.IsNullOrWhiteSpace(connectionString))
@@ -114,17 +118,17 @@ public static class DependencyInjection
 
         // Shared data-protection keys → cookies/tokens issued by one instance are valid on all.
         services.AddDataProtection().SetApplicationName("crm").PersistKeysToStackExchangeRedis(multiplexer, "crm:dataprotection-keys");
-        return multiplexer;
+        return options;
     }
 
-    private static void AddCaching(this IServiceCollection services, IConfiguration configuration, IConnectionMultiplexer? redis)
+    private static void AddCaching(this IServiceCollection services, ConfigurationOptions? redis)
     {
         if (redis is not null)
         {
             // L2 for HybridCache: shared by all instances behind the load balancer.
             services.AddStackExchangeRedisCache(o =>
             {
-                o.ConnectionMultiplexerFactory = () => Task.FromResult(redis);
+                o.ConfigurationOptions = redis.Clone();
                 o.InstanceName = "crm:";
             });
         }
@@ -192,15 +196,15 @@ public static class DependencyInjection
             });
     }
 
-    private static void AddRealtime(this IServiceCollection services, IConnectionMultiplexer? redis)
+    private static void AddRealtime(this IServiceCollection services, ConfigurationOptions? redis)
     {
         var signalR = services.AddSignalR(o => o.EnableDetailedErrors = false);
-        if (redis is { } multiplexer)
+        if (redis is not null)
         {
             // Redis backplane: a message sent on any instance (or the worker) reaches every socket.
             signalR.AddStackExchangeRedis(o =>
             {
-                o.ConnectionFactory = _ => Task.FromResult(multiplexer);
+                o.Configuration = redis.Clone();
                 o.Configuration.ChannelPrefix = RedisChannel.Literal("crm");
             });
         }
