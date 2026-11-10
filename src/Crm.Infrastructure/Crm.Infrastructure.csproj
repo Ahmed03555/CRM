@@ -42,5 +42,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Crm.IntegrationTests" />
+    <InternalsVisibleTo Include="Crm.UnitTests" />
   </ItemGroup>
 </Project>
