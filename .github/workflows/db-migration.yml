@@ -22,8 +22,10 @@ jobs:
         with:
           global-json-file: global.json
 
-      - name: Restore tools
-        run: dotnet tool restore
+      - name: Restore tools and build
+        run: |
+          dotnet tool restore
+          dotnet build src/Crm.Infrastructure -c Debug
 
       - name: Add migration
         run: |
