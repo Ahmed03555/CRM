@@ -89,7 +89,7 @@ public static class DependencyInjection
     /// warning is silenced on purpose.
     /// </summary>
     private static void IgnoreIntentionalWarnings(Microsoft.EntityFrameworkCore.Diagnostics.WarningsConfigurationBuilder warnings) =>
-        warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.CoreEventId.OptionalDependentWithoutIdentifyingPropertyWarning);
+        warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.OptionalDependentWithoutIdentifyingPropertyWarning);
 
     /// <summary>
     /// Npgsql CONNECTION POOLING: physical connections are kept open and reused.
