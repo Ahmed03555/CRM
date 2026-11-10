@@ -1,3 +1,4 @@
+using Crm.Application.Common;
 using FluentValidation;
 
 namespace Crm.Application.Features.Users.CreateUser;
