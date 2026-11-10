@@ -1,7 +1,7 @@
 # CRM Platform
 
 Enterprise-grade **Customer Relationship Management** system built for scale:
-**.NET 10 · Clean Architecture · CQRS · Result pattern · PostgreSQL · Redis · Hangfire · OpenTelemetry · Next.js (SSR)**.
+**.NET 10 · Clean Architecture · CQRS · Result pattern · SQL Server · Redis · Hangfire · OpenTelemetry · Next.js (SSR)**.
 
 Author: **Ahmed yasseer**
 
@@ -57,7 +57,7 @@ Author: **Ahmed yasseer**
                                                          (write DbContext)  (read DbContext +     (outbox table)
                                                                              Hybrid cache)              │
                                                                  └────────┬─────────┘                    ▼
-                                                                    PostgreSQL ◀──── Worker ×2 (Hangfire + outbox processor)
+                                                                    SQL Server ◀──── Worker ×2 (Hangfire + outbox processor)
                                                                     Redis (L2 cache, SignalR backplane, data-protection keys)
 ```
 
@@ -67,7 +67,7 @@ Author: **Ahmed yasseer**
 |---|---|---|---|
 | Domain | `Crm.Domain` | nothing | Entities, value objects, business rules, domain events, `Result`/`Error` |
 | Application | `Crm.Application` | Domain | Use cases (commands/queries/handlers/validators), pipeline behaviors, jobs, abstractions |
-| Infrastructure | `Crm.Infrastructure` | Application | EF Core/PostgreSQL, Redis cache, Hangfire, JWT, SMTP, storage, image encoding, OpenTelemetry |
+| Infrastructure | `Crm.Infrastructure` | Application | EF Core/SQL Server, Redis cache, Hangfire, JWT, SMTP, storage, image encoding, OpenTelemetry |
 | Hosts | `Crm.Api`, `Crm.Worker` | Infrastructure | HTTP endpoints, background processing |
 
 The rules are **enforced by tests** (`tests/Crm.ArchitectureTests`): the domain cannot reference EF Core,
@@ -91,7 +91,7 @@ Features/Contacts/
 ```
 
 * **Commands** change state, use the change-tracked **write** `DbContext`, and declare which cache tags they invalidate.
-* **Queries** never change state, use a **no-tracking read** `DbContext` (pointable to a read replica) and project
+* **Queries** never change state, use a **no-tracking read** `DbContext` (pointable to a readable secondary replica) and project
   straight to DTOs (`SELECT` only the needed columns).
 
 ### Result pattern
@@ -115,12 +115,13 @@ Handler
 
 | Technique | Where |
 |---|---|
-| **Database indexes** | Unique *filtered* indexes, composite indexes per screen (e.g. `(stage_id, amount)` for the board), **partial** indexes (pending reminders, open SLA, unread notifications), **trigram GIN** indexes for `ILIKE '%x%'` search, GIN on `text[]` tags, **BRIN** on the append-only audit log — see `Persistence/Configurations` |
-| **No N+1 queries** | Projections with correlated sub-queries in ONE statement; Kanban top-N per stage via a single `LATERAL` query; batch look-ups with `IN (...)`; `AsSplitQuery` for collections |
+| **Database indexes** | Unique *filtered* indexes (`WHERE [IsDeleted] = 0`), composite indexes per screen (e.g. `(StageId, Amount)` for the board), **filtered** indexes (pending reminders, open SLA, unread notifications, pending outbox), narrow search indexes on every searched text column — see `Persistence/Configurations` |
+| **No N+1 queries** | Projections with correlated sub-queries in ONE statement; Kanban top-N per stage via a single `CROSS APPLY` query; batch look-ups with `IN (...)`; `AsSplitQuery` for collections |
 | **Select only needed columns** | Every query projects to a DTO; `PasswordHash` never leaves the database |
-| **Pagination** | Offset paging for grids, **keyset (cursor) paging on UUID v7** for feeds/timelines/audit (constant speed at any depth) |
+| **Pagination** | Offset paging for grids, **keyset (cursor) paging on sequential GUIDs** for feeds/timelines/audit (constant speed at any depth) |
 | **Caching** | `HybridCache`: in-memory L1 + **Redis** L2, **stampede protection**, **tag-based invalidation** |
-| **Connection pooling** | Npgsql pool (min/max sizes, auto-prepared statements, no reset on close) + **DbContext pooling** |
+| **Connection pooling** | SqlClient pool (min/max sizes, connect-retry, no MARS overhead) + **DbContext pooling** |
+| **SQL Server-friendly keys** | `SequentialGuid` puts the timestamp in the bytes SQL Server sorts first → inserts append to the clustered index (no page splits / fragmentation) and `ORDER BY Id` = creation order |
 | **Parallel independent queries** | Dashboard, board, search and notifications run independent queries with `Task.WhenAll` on separate pooled contexts |
 | **Background jobs** | Images, e-mails, webhooks, CSV import/export, lead scoring, reminders, SLA checks → **Hangfire** worker; domain events via a **transactional outbox** |
 | **Timeouts for external APIs** | Webhook `HttpClient`: per-attempt (5 s) + total (15 s) timeout, retries with jitter, **circuit breaker**; SMTP timeout; 10 s timeout on every front-end call |
@@ -151,9 +152,9 @@ Handler
 ├── tests/
 │   ├── Crm.UnitTests/         # domain + application rules
 │   ├── Crm.ArchitectureTests/ # layer & convention rules
-│   └── Crm.IntegrationTests/  # real API + PostgreSQL + Redis (Testcontainers)
+│   └── Crm.IntegrationTests/  # real API + SQL Server + Redis (Testcontainers)
 ├── web/                       # Next.js front-end (SSR)
-├── deploy/                    # nginx load balancer, PostgreSQL tuning, encrypted backup service
+├── deploy/                    # nginx load balancer, encrypted backup service
 ├── docker-compose.yml         # full stack
 └── .github/workflows/ci.yml   # build, tests, front-end, Docker images
 ```
@@ -162,10 +163,25 @@ Handler
 
 ## Running locally
 
-Prerequisites: **.NET 10 SDK**, **Node 22**, **Docker** (for PostgreSQL/Redis).
+Prerequisites: **.NET 10 SDK**, **Node 22**, **SQL Server** (any edition: Express, Developer, LocalDB or Docker).
+Redis is optional in development (an in-memory cache is used when `ConnectionStrings:Redis` is empty).
+
+1. Point `ConnectionStrings:Database` in `src/Crm.Api/appsettings.Development.json` (and the Worker's) to your server:
+
+| Your SQL Server | Connection string |
+|---|---|
+| Default instance (Windows auth) | `Server=.;Database=CrmDb;Trusted_Connection=True;TrustServerCertificate=True` *(default)* |
+| SQL Express | `Server=.\\SQLEXPRESS;Database=CrmDb;Trusted_Connection=True;TrustServerCertificate=True` |
+| Visual Studio LocalDB | `Server=(localdb)\\MSSQLLocalDB;Database=CrmDb;Trusted_Connection=True` |
+| SQL login | `Server=.;Database=CrmDb;User Id=crm;Password=…;TrustServerCertificate=True` |
+| Docker (`docker compose -f docker-compose.dev.yml up -d`) | `Server=localhost,1433;Database=CrmDb;User Id=sa;Password=Dev_Passw0rd!;TrustServerCertificate=True` |
+
+(Backslashes are doubled because the value lives in a JSON file.)
+
+The database **CrmDb is created automatically** (migrations + seed data) the first time the API starts.
 
 ```bash
-# 1. infrastructure (PostgreSQL + Redis + Jaeger with the dev credentials from appsettings.json)
+# 1. (optional) SQL Server + Redis + Jaeger in Docker instead of a local install
 docker compose -f docker-compose.dev.yml up -d
 
 # 2. API  (creates the schema + seed data on first start in Development)
@@ -186,7 +202,7 @@ with this sample password or a weak JWT key (see [Security](#security)).
 ## Running the full stack (Docker)
 
 ```bash
-cp .env.example .env          # fill in every REQUIRED secret (compose refuses to start otherwise)
+cp .env.example .env          # fill in every REQUIRED secret (MSSQL_SA_PASSWORD, REDIS_PASSWORD, JWT_SIGNING_KEY, ADMIN_PASSWORD) (compose refuses to start otherwise)
 docker run --rm alpine sh -c "apk add -q age && age-keygen" > backup-key.txt   # backup key pair (keep OFFLINE)
 #   → put the "public key: age1…" value into BACKUP_AGE_RECIPIENT in .env
 docker compose up -d --build
@@ -209,8 +225,8 @@ docker compose up -d --scale api=6 --scale worker=4
 
 | Key | Description |
 |---|---|
-| `ConnectionStrings:Database` | PostgreSQL primary |
-| `ConnectionStrings:ReadReplica` | Optional read replica for queries (falls back to the primary) |
+| `ConnectionStrings:Database` | SQL Server (primary) |
+| `ConnectionStrings:ReadReplica` | Optional readable secondary (Always On AG, `ApplicationIntent=ReadOnly`) for queries; falls back to the primary |
 | `ConnectionStrings:Redis` | Redis (L2 cache, SignalR backplane, data-protection keys). Optional in dev |
 | `Jwt:SigningKey` | **≥ 32 chars**, keep secret |
 | `Jwt:AccessTokenMinutes` / `Jwt:RefreshTokenDays` | Token lifetimes |
@@ -274,7 +290,7 @@ X-Crm-Signature: sha256=HMAC_SHA256(secret, "{timestamp}.{body}")
 | **Input** | FluentValidation on every command/query; parameterised SQL only (EF Core); upload type/size allow-list; CSV formula-injection escaping |
 | **Errors** | RFC 7807 responses with a trace id — never stack traces |
 | **Fail-fast config** | In Production the API **refuses to start** with a sample/short JWT key or the sample admin password |
-| **Infrastructure** | PostgreSQL/Redis on an **internal Docker network** (no ports, no internet), Redis password + dangerous commands disabled, SCRAM-SHA-256 + data checksums in PostgreSQL, app containers non-root with all capabilities dropped, secrets only from `.env` |
+| **Infrastructure** | SQL Server/Redis on an **internal Docker network** (no ports, no internet), Redis password + dangerous commands disabled, TLS (`Encrypt=True`) to SQL Server, app containers non-root with all capabilities dropped, secrets only from `.env` |
 | **Audit** | Every create/update/delete stored with user, trace id and old → new values; webhooks signed with HMAC-SHA256 |
 
 **Production checklist:** terminate TLS at the load balancer (or a cloud LB), set strong values for every secret in `.env`,
@@ -286,8 +302,9 @@ restrict `Cors:Origins` to your domain, keep `backup-key.txt` offline, and enabl
 
 The `backup` service (in `docker-compose.yml`) runs **every night at 02:00 UTC** (`BACKUP_CRON`) and once at start-up:
 
-1. `pg_dump` (custom format, compressed) — consistent snapshot, no downtime
-2. **verifies** the dump is readable (`pg_restore --list`)
+1. `BACKUP DATABASE … WITH CHECKSUM, COPY_ONLY` — online and consistent, no downtime, and it does not
+   disturb any backup chain your DBA already runs
+2. **verifies** the backup is readable (`RESTORE VERIFYONLY WITH CHECKSUM`)
 3. archives uploaded files (attachments, exports)
 4. **encrypts** both with [age](https://age-encryption.org) to a **public key** — the server can create backups but
    **cannot read them**; only the private key you keep offline can (a hacked server does not leak old backups)
@@ -311,7 +328,7 @@ docker compose start api worker
 Manual backup at any time: `docker compose exec backup backup.sh`.
 
 > Need a recovery point of minutes instead of a day? Add WAL archiving / point-in-time recovery
-> (e.g. pgBackRest or WAL-G to the same bucket) or use a managed PostgreSQL with PITR.
+> (FULL recovery model + transaction-log backups every few minutes) or use Azure SQL / RDS for SQL Server with PITR.
 
 ---
 
@@ -320,7 +337,7 @@ Manual backup at any time: `docker compose exec backup backup.sh`.
 ```bash
 dotnet test tests/Crm.UnitTests
 dotnet test tests/Crm.ArchitectureTests
-dotnet test tests/Crm.IntegrationTests     # needs Docker (Testcontainers starts PostgreSQL + Redis)
+dotnet test tests/Crm.IntegrationTests     # needs Docker (Testcontainers starts SQL Server + Redis)
 cd web && npx eslint src && npx tsc --noEmit && npm run build
 ```
 
@@ -330,13 +347,13 @@ CI (`.github/workflows/ci.yml`) runs all of the above, a backup/restore drill an
 
 ## Observability
 
-* **Traces** — every HTTP request, SQL statement (Npgsql), outgoing HTTP call, CQRS handler and outbox
+* **Traces** — every HTTP request, SQL statement (SqlClient), outgoing HTTP call, CQRS handler and outbox
   message is a span; traces continue from the API into the worker (trace context stored with outbox events).
 * **Metrics** — `crm.request.duration` (per command/query), `crm.request.slow`, `crm.request.failed`,
-  ASP.NET Core, Kestrel, HttpClient, runtime and Npgsql metrics.
+  ASP.NET Core, Kestrel, HttpClient, runtime and SqlClient metrics.
 * **Slow spots** — handlers > 500 ms and SQL > 200 ms are logged and tagged (`crm.slow`, `db.slow`);
-  PostgreSQL logs statements > 250 ms and has `pg_stat_statements` enabled.
-* **Health** — `/health/live` (process) and `/health/ready` (PostgreSQL + Redis) for the load balancer / orchestrator.
+  on the server use Query Store (on by default for new databases since SQL Server 2022) to find regressions.
+* **Health** — `/health/live` (process) and `/health/ready` (SQL Server + Redis) for the load balancer / orchestrator.
 * **Jobs** — Hangfire dashboard at `/jobs` (local only in development, admins in production).
 
 ---
@@ -344,11 +361,11 @@ CI (`.github/workflows/ci.yml`) runs all of the above, a backup/restore drill an
 ## Scaling guide
 
 1. **Stateless API** — JWT auth, Redis-backed cache/SignalR/data-protection → add API replicas freely.
-2. **Workers** scale independently; the outbox uses `FOR UPDATE SKIP LOCKED`, Hangfire distributes jobs.
-3. **Reads** — set `ConnectionStrings:ReadReplica` to a streaming replica; every query already uses the read context.
-4. **Connections** — keep `replicas × MaxPoolSize < max_connections`; put **PgBouncer** (transaction mode) in front for large fleets.
+2. **Workers** scale independently; the outbox uses `UPDLOCK, READPAST` row locks, Hangfire distributes jobs.
+3. **Reads** — set `ConnectionStrings:ReadReplica` to an Always On readable secondary; every query already uses the read context.
+4. **Connections** — keep `replicas × Max Pool Size` well below the server's worker threads; monitor `sys.dm_exec_sessions`.
 5. **Storage** — swap `LocalFileStorage` for S3 / Azure Blob (implement `IFileStorage`) and point `Storage:PublicBaseUrl` at the CDN.
-6. **Very large tables** — partition `audit_logs` / `notifications` by month (append-only, BRIN-indexed).
+6. **Very large tables** — partition `AuditLogs` / `Notifications` by month (table partitioning, append-only).
 
 ---
 
