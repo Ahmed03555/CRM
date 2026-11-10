@@ -28,9 +28,11 @@ internal static class ModelConventions
     {
         foreach (var entity in modelBuilder.Model.GetEntityTypes())
         {
-            if (!entity.IsOwned() && entity.GetTableName() is { } table)
+            // Table name derived from the CLR type (Company → companies), NOT from DbSet property
+            // names, so the write and the read context always map to the very same tables.
+            if (!entity.IsOwned())
             {
-                entity.SetTableName(ToSnakeCase(table));
+                entity.SetTableName(ToSnakeCase(Pluralize(entity.ClrType.Name)));
             }
 
             foreach (var property in entity.GetProperties())
@@ -61,6 +63,11 @@ internal static class ModelConventions
             }
         }
     }
+
+    internal static string Pluralize(string name) =>
+        name.EndsWith('y') && name.Length > 1 && !"aeiou".Contains(name[^2]) ? name[..^1] + "ies"
+        : name.EndsWith('s') ? name + "es"
+        : name + "s";
 
     internal static string ToSnakeCase(string name)
     {

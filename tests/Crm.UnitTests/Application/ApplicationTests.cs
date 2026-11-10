@@ -85,4 +85,13 @@ public sealed class NamingTests
     [InlineData("xmin", "xmin")]
     public void Snake_case_conversion(string input, string expected) =>
         ModelConventions.ToSnakeCase(input).ShouldBe(expected);
+
+    [Theory]
+    [InlineData("Company", "Companies")]
+    [InlineData("Activity", "Activities")]
+    [InlineData("Day", "Days")]
+    [InlineData("AuditLog", "AuditLogs")]
+    [InlineData("Status", "Statuses")]
+    public void Table_names_are_pluralised(string input, string expected) =>
+        ModelConventions.Pluralize(input).ShouldBe(expected);
 }
