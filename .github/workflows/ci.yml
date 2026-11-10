@@ -79,6 +79,8 @@ jobs:
         run: |
           docker network create drill
           docker run -d --name postgres --network drill -e POSTGRES_USER=crm -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=crm postgres:17-alpine
+          # The image first runs a temporary init server; wait until the REAL server is up.
+          until docker logs postgres 2>&1 | grep -q "PostgreSQL init process complete"; do sleep 1; done
           until docker exec postgres pg_isready -U crm -d crm; do sleep 1; done
           docker exec postgres psql -U crm -d crm -c "CREATE TABLE customers(id serial primary key, name text); INSERT INTO customers(name) SELECT 'customer ' || g FROM generate_series(1, 5000) g;"
 
