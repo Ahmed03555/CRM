@@ -4,14 +4,15 @@ namespace Crm.Domain.Common;
 
 /// <summary>
 /// Base class for all entities.
-/// Ids are UUID v7 (time-ordered): they are generated in-process (no DB round-trip),
-/// keep B-tree indexes compact (sequential inserts) and can be used as keyset-pagination cursors.
+/// Ids are time-ordered sequential GUIDs (see <see cref="SequentialGuid"/>): generated in-process
+/// (no DB round-trip), appended at the end of the clustered index (no fragmentation) and usable
+/// as keyset-pagination cursors.
 /// </summary>
 public abstract class Entity
 {
     private readonly List<IDomainEvent> _domainEvents = [];
 
-    protected Entity() => Id = Guid.CreateVersion7();
+    protected Entity() => Id = SequentialGuid.Create();
 
     public Guid Id { get; protected init; }
 
@@ -36,8 +37,8 @@ public abstract class AuditableEntity : Entity, ISoftDeletable
     public bool IsDeleted { get; set; }
     public DateTime? DeletedAtUtc { get; set; }
 
-    /// <summary>Mapped to PostgreSQL's xmin system column for optimistic concurrency.</summary>
-    public uint Version { get; set; }
+    /// <summary>SQL Server rowversion: changes on every UPDATE → optimistic concurrency token.</summary>
+    public ulong Version { get; set; }
 }
 
 /// <summary>Marker for entities that are never physically deleted.</summary>

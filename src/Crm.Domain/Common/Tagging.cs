@@ -1,6 +1,6 @@
 namespace Crm.Domain.Common;
 
-/// <summary>Tags are stored as a PostgreSQL text[] (GIN-indexed) — normalised once here.</summary>
+/// <summary>Tags are stored as a JSON array column — normalised (trimmed, lower-case, unique) once here.</summary>
 public static class Tagging
 {
     public const int MaxTags = 20;
