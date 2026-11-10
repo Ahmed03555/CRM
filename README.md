@@ -165,8 +165,8 @@ Handler
 Prerequisites: **.NET 10 SDK**, **Node 22**, **Docker** (for PostgreSQL/Redis).
 
 ```bash
-# 1. infrastructure
-docker compose up -d postgres redis jaeger
+# 1. infrastructure (PostgreSQL + Redis + Jaeger with the dev credentials from appsettings.json)
+docker compose -f docker-compose.dev.yml up -d
 
 # 2. API  (creates the schema + seed data on first start in Development)
 dotnet run --project src/Crm.Api          # http://localhost:5080  — API docs: /scalar/v1

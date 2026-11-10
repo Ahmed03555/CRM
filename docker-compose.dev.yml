@@ -1,0 +1,37 @@
+# Local development dependencies ONLY (PostgreSQL + Redis + Jaeger), with the same
+# credentials as src/Crm.Api/appsettings.json — no .env needed.
+#   docker compose -f docker-compose.dev.yml up -d
+# then run Crm.Api / Crm.Worker from Visual Studio, Rider or `dotnet run`.
+name: crm-dev
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: crm
+      POSTGRES_PASSWORD: crm
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata-dev:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U crm -d crm"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  jaeger:
+    image: jaegertracing/all-in-one:1.62.0
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"   # traces UI
+      - "127.0.0.1:4317:4317"     # OTLP (set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 to export)
+
+volumes:
+  pgdata-dev:
