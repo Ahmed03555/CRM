@@ -38,6 +38,9 @@ public sealed class Ticket : AuditableEntity
     public DateTime SlaDueAtUtc { get; private set; }
     public DateTime? FirstResponseAtUtc { get; private set; }
     public DateTime? ResolvedAtUtc { get; private set; }
+    public DateTime? SlaBreachNotifiedAtUtc { get; private set; }
+
+    public bool IsSlaBreached(DateTime nowUtc) => ResolvedAtUtc is null && SlaDueAtUtc < nowUtc;
 
     public static Ticket Create(string subject, string? description, TicketPriority priority,
         Guid? contactId, Guid? companyId, Guid? assigneeId, DateTime nowUtc)
@@ -69,6 +72,7 @@ public sealed class Ticket : AuditableEntity
         if (priorityChanged)
         {
             SlaDueAtUtc = nowUtc + SlaFor(priority);
+            SlaBreachNotifiedAtUtc = null;
         }
     }
 
@@ -95,6 +99,9 @@ public sealed class Ticket : AuditableEntity
         ResolvedAtUtc = status is TicketStatus.Resolved or TicketStatus.Closed ? ResolvedAtUtc ?? nowUtc : null;
         return Result.Success();
     }
+
+    /// <summary>Ensures the "SLA breached" alert is sent only once per deadline.</summary>
+    public void MarkSlaBreachNotified(DateTime nowUtc) => SlaBreachNotifiedAtUtc = nowUtc;
 
     /// <summary>Service-level agreement per priority.</summary>
     public static TimeSpan SlaFor(TicketPriority priority) => priority switch
