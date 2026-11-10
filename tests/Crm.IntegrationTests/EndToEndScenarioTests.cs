@@ -8,7 +8,7 @@ using System.Text.Json.Serialization;
 namespace Crm.IntegrationTests;
 
 /// <summary>
-/// Walks through the main business flows end-to-end against real PostgreSQL + Redis,
+/// Walks through the main business flows end-to-end against real SQL Server + Redis,
 /// so every query/command is translated and executed by the real database at least once.
 /// </summary>
 public sealed class EndToEndScenarioTests(CrmApiFactory factory) : IClassFixture<CrmApiFactory>

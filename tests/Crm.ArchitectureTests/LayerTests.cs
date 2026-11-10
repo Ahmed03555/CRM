@@ -29,7 +29,7 @@ public sealed class LayerTests
     public void Application_does_not_depend_on_outer_layers()
     {
         var result = Types.InAssembly(Application).ShouldNot()
-            .HaveDependencyOnAny("Crm.Infrastructure", "Crm.Api", "Microsoft.AspNetCore", "StackExchange.Redis", "Hangfire", "Npgsql.EntityFrameworkCore.PostgreSQL.Infrastructure")
+            .HaveDependencyOnAny("Crm.Infrastructure", "Crm.Api", "Microsoft.AspNetCore", "StackExchange.Redis", "Hangfire", "Microsoft.EntityFrameworkCore.SqlServer", "Microsoft.Data.SqlClient")
             .GetResult();
 
         result.IsSuccessful.ShouldBeTrue(Failing(result));

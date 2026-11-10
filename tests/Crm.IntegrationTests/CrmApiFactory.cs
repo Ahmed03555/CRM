@@ -1,17 +1,17 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Testcontainers.PostgreSql;
+using Testcontainers.MsSql;
 using Testcontainers.Redis;
 
 namespace Crm.IntegrationTests;
 
 /// <summary>
-/// Boots the REAL API against throw-away PostgreSQL + Redis containers (Testcontainers),
+/// Boots the REAL API against throw-away SQL Server + Redis containers (Testcontainers),
 /// so tests exercise the actual SQL, indexes, cache and pipeline — no in-memory fakes.
 /// </summary>
 public sealed class CrmApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:17-alpine").Build();
+    private readonly MsSqlContainer _sqlServer = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").Build();
     private readonly RedisContainer _redis = new RedisBuilder("redis:7-alpine").Build();
 
     public const string AdminEmail = "admin@crm.test";
@@ -20,7 +20,7 @@ public sealed class CrmApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Testing");
-        builder.UseSetting("ConnectionStrings:Database", _postgres.GetConnectionString());
+        builder.UseSetting("ConnectionStrings:Database", _sqlServer.GetConnectionString());
         builder.UseSetting("ConnectionStrings:Redis", _redis.GetConnectionString());
         builder.UseSetting("Database:InitializeOnStartup", "true");
         builder.UseSetting("Seed:AdminEmail", AdminEmail);
@@ -33,12 +33,12 @@ public sealed class CrmApiFactory : WebApplicationFactory<Program>, IAsyncLifeti
     public async Task InitializeAsync()
     {
         // Independent containers → start them in parallel.
-        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync());
+        await Task.WhenAll(_sqlServer.StartAsync(), _redis.StartAsync());
     }
 
     public new async Task DisposeAsync()
     {
         await base.DisposeAsync();
-        await Task.WhenAll(_postgres.DisposeAsync().AsTask(), _redis.DisposeAsync().AsTask());
+        await Task.WhenAll(_sqlServer.DisposeAsync().AsTask(), _redis.DisposeAsync().AsTask());
     }
 }

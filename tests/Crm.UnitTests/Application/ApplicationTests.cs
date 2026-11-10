@@ -79,14 +79,6 @@ public sealed class CsvTests
 public sealed class NamingTests
 {
     [Theory]
-    [InlineData("CreatedAtUtc", "created_at_utc")]
-    [InlineData("IX_Users_Email", "ix_users_email")]
-    [InlineData("Address_PostalCode", "address_postal_code")]
-    [InlineData("xmin", "xmin")]
-    public void Snake_case_conversion(string input, string expected) =>
-        ModelConventions.ToSnakeCase(input).ShouldBe(expected);
-
-    [Theory]
     [InlineData("Company", "Companies")]
     [InlineData("Activity", "Activities")]
     [InlineData("Day", "Days")]
