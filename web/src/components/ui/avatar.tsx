@@ -2,12 +2,24 @@ import Image from "next/image";
 import { initials } from "@/lib/format";
 
 /**
- * Avatar via next/image: served as AVIF/WebP at the exact rendered size, lazy-loaded
- * by default (off-screen rows in long tables are not downloaded until scrolled into view).
+ * Avatar via next/image: explicit size (no layout shift) and lazy-loaded (off-screen rows in
+ * long tables are not downloaded until scrolled into view). Files uploaded to the CRM are
+ * already re-encoded to WebP/AVIF by the background worker, so they skip a second optimisation
+ * pass; any other remote image is converted to AVIF/WebP by the Next.js optimizer.
  */
 export function Avatar({ name, src, size = 32 }: { name: string; src?: string; size?: number }) {
   if (src) {
-    return <Image src={src} alt={name} width={size} height={size} className="rounded-full object-cover" loading="lazy" />;
+    return (
+      <Image
+        src={src}
+        alt={name}
+        width={size}
+        height={size}
+        className="rounded-full object-cover"
+        loading="lazy"
+        unoptimized={src.includes("/files/")}
+      />
+    );
   }
 
   return (

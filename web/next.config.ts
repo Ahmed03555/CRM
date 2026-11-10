@@ -31,6 +31,10 @@ const nextConfig: NextConfig = {
       ...(cdnUrl ? [new URL(`${cdnUrl.replace(/\/$/, "")}/**`)] : []),
     ],
   },
+  // When the web app is opened directly (dev, no load balancer), serve uploaded files via the API.
+  async rewrites() {
+    return [{ source: "/files/:path*", destination: `${apiUrl.origin}/files/:path*` }];
+  },
   // Note: Next.js already serves hashed /_next/static assets with "immutable, max-age=1y",
   // which is exactly what the CDN needs.
   async headers() {
