@@ -20,10 +20,26 @@ internal sealed class LoginCommandHandler(
         // Unique index on email → single index seek.
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == email, cancellationToken);
 
+        var now = timeProvider.GetUtcNow().UtcDateTime;
+
         // Same error for "unknown email" and "wrong password" to avoid user enumeration.
-        if (user is null || !passwordHasher.Verify(request.Password, user.PasswordHash))
+        if (user is null)
         {
             return UserErrors.InvalidCredentials;
+        }
+
+        // Checked BEFORE verifying the password: a locked account gives an attacker no signal
+        // about whether the guessed password was right.
+        if (user.IsLockedOut(now))
+        {
+            return UserErrors.LockedOut;
+        }
+
+        if (!passwordHasher.Verify(request.Password, user.PasswordHash))
+        {
+            user.RecordFailedLogin(now);
+            await db.SaveChangesAsync(cancellationToken);
+            return user.IsLockedOut(now) ? UserErrors.LockedOut : UserErrors.InvalidCredentials;
         }
 
         if (!user.IsActive)
@@ -31,7 +47,6 @@ internal sealed class LoginCommandHandler(
             return UserErrors.Inactive;
         }
 
-        var now = timeProvider.GetUtcNow().UtcDateTime;
         user.RecordLogin(now);
 
         var response = TokenIssuer.Issue(db, tokenService, user, now);

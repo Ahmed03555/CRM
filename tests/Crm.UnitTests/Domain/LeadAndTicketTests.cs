@@ -134,3 +134,51 @@ public sealed class ResultTests
         ok.Value.ShouldBe("hello");
     }
 }
+
+public sealed class UserLockoutTests
+{
+    private static readonly DateTime Now = new(2026, 6, 1, 9, 0, 0, DateTimeKind.Utc);
+
+    private static Crm.Domain.Users.User NewUser() =>
+        Crm.Domain.Users.User.Create("a@b.com", "A B", "hash", Crm.Domain.Users.UserRole.SalesRep, null);
+
+    [Fact]
+    public void Fifth_wrong_password_locks_the_account_for_15_minutes()
+    {
+        var user = NewUser();
+
+        for (var i = 0; i < 4; i++) user.RecordFailedLogin(Now);
+        user.IsLockedOut(Now).ShouldBeFalse();
+
+        user.RecordFailedLogin(Now);
+        user.IsLockedOut(Now).ShouldBeTrue();
+        user.IsLockedOut(Now.AddMinutes(15).AddSeconds(1)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Successful_login_resets_the_counter()
+    {
+        var user = NewUser();
+        for (var i = 0; i < 4; i++) user.RecordFailedLogin(Now);
+
+        user.RecordLogin(Now);
+        user.RecordFailedLogin(Now);
+
+        user.FailedLoginCount.ShouldBe(1);
+        user.IsLockedOut(Now).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Unlock_and_password_change_lift_the_lockout()
+    {
+        var user = NewUser();
+        for (var i = 0; i < 5; i++) user.RecordFailedLogin(Now);
+
+        user.Unlock();
+        user.IsLockedOut(Now).ShouldBeFalse();
+
+        for (var i = 0; i < 5; i++) user.RecordFailedLogin(Now);
+        user.ChangePassword("new-hash");
+        user.IsLockedOut(Now).ShouldBeFalse();
+    }
+}

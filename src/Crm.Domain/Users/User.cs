@@ -24,6 +24,14 @@ public sealed class User : AuditableEntity
     public Team? Team { get; private set; }
     public bool IsActive { get; private set; }
     public DateTime? LastLoginAtUtc { get; private set; }
+    public int FailedLoginCount { get; private set; }
+    public DateTime? LockoutEndUtc { get; private set; }
+
+    /// <summary>Brute-force protection: after this many wrong passwords the account is locked.</summary>
+    public const int MaxFailedLogins = 5;
+    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    public bool IsLockedOut(DateTime nowUtc) => LockoutEndUtc is { } end && end > nowUtc;
 
     public static User Create(string email, string fullName, string passwordHash, UserRole role, Guid? teamId) => new()
     {
@@ -43,9 +51,36 @@ public sealed class User : AuditableEntity
         IsActive = isActive;
     }
 
-    public void ChangePassword(string passwordHash) => PasswordHash = passwordHash;
+    public void ChangePassword(string passwordHash)
+    {
+        PasswordHash = passwordHash;
+        Unlock();
+    }
 
-    public void RecordLogin(DateTime nowUtc) => LastLoginAtUtc = nowUtc;
+    public void RecordLogin(DateTime nowUtc)
+    {
+        LastLoginAtUtc = nowUtc;
+        FailedLoginCount = 0;
+        LockoutEndUtc = null;
+    }
+
+    /// <summary>Counts a wrong password; locks the account for 15 minutes on the 5th one in a row.</summary>
+    public void RecordFailedLogin(DateTime nowUtc)
+    {
+        FailedLoginCount++;
+        if (FailedLoginCount >= MaxFailedLogins)
+        {
+            LockoutEndUtc = nowUtc + LockoutDuration;
+            FailedLoginCount = 0;
+        }
+    }
+
+    /// <summary>Admin action: lift a lockout immediately.</summary>
+    public void Unlock()
+    {
+        FailedLoginCount = 0;
+        LockoutEndUtc = null;
+    }
 
     /// <summary>Emails are stored lower-case so the unique index is case-insensitive.</summary>
     public static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
