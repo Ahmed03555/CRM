@@ -17,10 +17,12 @@ Author: **Ahmed yasseer**
 6. [Running the full stack (Docker)](#running-the-full-stack-docker)
 7. [Configuration](#configuration)
 8. [API overview](#api-overview)
-9. [Testing](#testing)
-10. [Observability](#observability)
-11. [Scaling guide](#scaling-guide)
-12. [Adding a new feature](#adding-a-new-feature)
+9. [Security](#security)
+10. [Backups & disaster recovery](#backups--disaster-recovery)
+11. [Testing](#testing)
+12. [Observability](#observability)
+13. [Scaling guide](#scaling-guide)
+14. [Adding a new feature](#adding-a-new-feature)
 
 ---
 
@@ -151,7 +153,7 @@ Handler
 │   ├── Crm.ArchitectureTests/ # layer & convention rules
 │   └── Crm.IntegrationTests/  # real API + PostgreSQL + Redis (Testcontainers)
 ├── web/                       # Next.js front-end (SSR)
-├── deploy/                    # nginx load balancer, PostgreSQL tuning
+├── deploy/                    # nginx load balancer, PostgreSQL tuning, encrypted backup service
 ├── docker-compose.yml         # full stack
 └── .github/workflows/ci.yml   # build, tests, front-end, Docker images
 ```
@@ -176,14 +178,17 @@ dotnet run --project src/Crm.Worker
 cd web && cp .env.example .env.local && npm ci && npm run dev   # http://localhost:3000
 ```
 
-Default login: **admin@crm.local / Admin123!** (change `Seed:*` settings before going live).
+Default login in development: **admin@crm.local / Admin123!**. In Production the API refuses to start
+with this sample password or a weak JWT key (see [Security](#security)).
 
 ---
 
 ## Running the full stack (Docker)
 
 ```bash
-cp .env.example .env          # set POSTGRES_PASSWORD and JWT_SIGNING_KEY
+cp .env.example .env          # fill in every REQUIRED secret (compose refuses to start otherwise)
+docker run --rm alpine sh -c "apk add -q age && age-keygen" > backup-key.txt   # backup key pair (keep OFFLINE)
+#   → put the "public key: age1…" value into BACKUP_AGE_RECIPIENT in .env
 docker compose up -d --build
 ```
 
@@ -225,7 +230,7 @@ All routes are under `/api/v1` and require a bearer token (except login/refresh)
 | Resource | Endpoints |
 |---|---|
 | Auth | `POST /auth/login` · `POST /auth/refresh` · `POST /auth/logout` · `GET /auth/me` · `POST /auth/change-password` |
-| Users / Teams | `GET/POST /users` · `PUT /users/{id}` · `GET/POST /teams` |
+| Users / Teams | `GET/POST /users` · `PUT /users/{id}` · `POST /users/{id}/unlock` · `GET/POST /teams` |
 | Companies | `GET/POST /companies` · `GET/PUT/DELETE /companies/{id}` |
 | Contacts | `GET/POST /contacts` · `GET/PUT/DELETE /contacts/{id}` · `POST /contacts/export` · `POST /contacts/import` |
 | Leads | `GET/POST /leads` · `GET/PUT/DELETE /leads/{id}` · `POST /leads/{id}/convert` |
@@ -256,6 +261,60 @@ X-Crm-Signature: sha256=HMAC_SHA256(secret, "{timestamp}.{body}")
 
 ---
 
+## Security
+
+| Layer | Protection |
+|---|---|
+| **Passwords** | PBKDF2 (ASP.NET Core Identity hasher, salted, 100k+ iterations); policy: 8+ chars, upper, lower, digit |
+| **Brute force** | Account **lockout** after 5 wrong passwords (15 min, checked before the password is verified) + per-IP rate limit on login/refresh; admins can unlock: `POST /users/{id}/unlock` |
+| **Sessions** | 15-min JWT access tokens + rotating refresh tokens (stored hashed, reuse ⇒ whole family revoked); password change signs out every device |
+| **Browser** | Tokens only in **httpOnly** cookies (never readable by JavaScript), `SameSite=Lax`, `Secure` in production |
+| **Authorization** | Role policies (Admin / Manager / SalesRep / Support) on every route group; the API is deny-by-default (`RequireAuthorization` on `/api/v1`) |
+| **Headers** | API: strict CSP (`default-src 'none'`), HSTS, `nosniff`, `X-Frame-Options: DENY`, Permissions-Policy, CORP. Web: CSP, HSTS, frame denial |
+| **Input** | FluentValidation on every command/query; parameterised SQL only (EF Core); upload type/size allow-list; CSV formula-injection escaping |
+| **Errors** | RFC 7807 responses with a trace id — never stack traces |
+| **Fail-fast config** | In Production the API **refuses to start** with a sample/short JWT key or the sample admin password |
+| **Infrastructure** | PostgreSQL/Redis on an **internal Docker network** (no ports, no internet), Redis password + dangerous commands disabled, SCRAM-SHA-256 + data checksums in PostgreSQL, app containers non-root with all capabilities dropped, secrets only from `.env` |
+| **Audit** | Every create/update/delete stored with user, trace id and old → new values; webhooks signed with HMAC-SHA256 |
+
+**Production checklist:** terminate TLS at the load balancer (or a cloud LB), set strong values for every secret in `.env`,
+restrict `Cors:Origins` to your domain, keep `backup-key.txt` offline, and enable off-site backups.
+
+---
+
+## Backups & disaster recovery
+
+The `backup` service (in `docker-compose.yml`) runs **every night at 02:00 UTC** (`BACKUP_CRON`) and once at start-up:
+
+1. `pg_dump` (custom format, compressed) — consistent snapshot, no downtime
+2. **verifies** the dump is readable (`pg_restore --list`)
+3. archives uploaded files (attachments, exports)
+4. **encrypts** both with [age](https://age-encryption.org) to a **public key** — the server can create backups but
+   **cannot read them**; only the private key you keep offline can (a hacked server does not leak old backups)
+5. writes SHA-256 checksums, deletes local copies older than `BACKUP_RETENTION_DAYS` (default 14)
+6. optionally copies them **off-site** to any S3-compatible bucket (`BACKUP_S3_URI`, AWS / R2 / MinIO / Wasabi) — 3-2-1 rule
+
+The container is reported **unhealthy** if no backup succeeded in the last 26 hours, so monitoring catches silent failures.
+CI runs a real **backup → drop table → restore** drill on every push and checks the dump is unreadable without the key.
+
+### Restore
+
+```bash
+docker compose stop api worker                       # nothing writes during the restore
+ls backups/                                          # pick a timestamp, e.g. 20261110T020000Z
+docker compose run --rm --entrypoint restore.sh \
+  -v "$PWD/backup-key.txt:/run/secrets/backup-key.txt:ro" \
+  backup 20261110T020000Z --files                    # --files also restores attachments
+docker compose start api worker
+```
+
+Manual backup at any time: `docker compose exec backup backup.sh`.
+
+> Need a recovery point of minutes instead of a day? Add WAL archiving / point-in-time recovery
+> (e.g. pgBackRest or WAL-G to the same bucket) or use a managed PostgreSQL with PITR.
+
+---
+
 ## Testing
 
 ```bash
@@ -265,7 +324,7 @@ dotnet test tests/Crm.IntegrationTests     # needs Docker (Testcontainers starts
 cd web && npx eslint src && npx tsc --noEmit && npm run build
 ```
 
-CI (`.github/workflows/ci.yml`) runs all of the above plus the Docker image builds on every push.
+CI (`.github/workflows/ci.yml`) runs all of the above, a backup/restore drill and the Docker image builds on every push.
 
 ---
 
