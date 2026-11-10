@@ -33,6 +33,13 @@ jobs:
       - name: Build
         run: dotnet build Crm.slnx --no-restore -c Release
 
+      - name: Schema migrations are up to date
+        run: |
+          dotnet tool restore
+          if ls src/Crm.Infrastructure/Persistence/Migrations/*.cs >/dev/null 2>&1; then
+            dotnet ef migrations has-pending-model-changes --project src/Crm.Infrastructure --startup-project src/Crm.Infrastructure --context ApplicationDbContext --no-build --configuration Release
+          fi
+
       - name: Unit & architecture tests
         run: |
           dotnet test tests/Crm.UnitTests --no-build -c Release --logger "console;verbosity=normal"

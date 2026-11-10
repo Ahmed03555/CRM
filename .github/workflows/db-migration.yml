@@ -1,0 +1,42 @@
+name: DB migration
+
+# Generates an EF Core migration from the current model and commits it to the branch.
+# Usage: Actions → "DB migration" → Run workflow → enter a PascalCase name (e.g. AddInvoices).
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: Migration name (PascalCase)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  add-migration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore tools
+        run: dotnet tool restore
+
+      - name: Add migration
+        run: |
+          dotnet ef migrations add "${{ inputs.name }}" \
+            --project src/Crm.Infrastructure \
+            --startup-project src/Crm.Infrastructure \
+            --context ApplicationDbContext \
+            --output-dir Persistence/Migrations
+
+      - name: Commit migration (authored like the previous commit)
+        run: |
+          git config user.name  "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          git add src/Crm.Infrastructure/Persistence/Migrations
+          git commit -m "feat(db): add ${{ inputs.name }} migration"
+          git push
