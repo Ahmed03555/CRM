@@ -2,6 +2,11 @@
 # Schedules backup.sh with cron (default: every day at 02:00 UTC) and optionally runs one at start.
 set -eu
 
+# Any explicit command (e.g. `docker run crm-backup age-keygen`) runs instead of the scheduler.
+if [ "$#" -gt 0 ]; then
+  exec "$@"
+fi
+
 : "${BACKUP_CRON:=0 2 * * *}"
 : "${BACKUP_AGE_RECIPIENT:?BACKUP_AGE_RECIPIENT (age public key) is required — see README → Backups}"
 
