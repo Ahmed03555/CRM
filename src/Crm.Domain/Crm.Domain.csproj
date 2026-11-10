@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Domain layer: pure business rules (entities, value objects, domain events, errors).
+    It has NO dependency on EF Core, ASP.NET or any infrastructure concern.
+    MediatR.Contracts is a tiny interface-only package so domain events can be published.
+  -->
+  <ItemGroup>
+    <PackageReference Include="MediatR.Contracts" />
+  </ItemGroup>
+</Project>
