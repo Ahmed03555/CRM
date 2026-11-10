@@ -1,0 +1,10 @@
+**/bin
+**/obj
+**/node_modules
+**/.next
+**/TestResults
+.git
+.github
+storage
+web/.env*
+!web/.env.example
