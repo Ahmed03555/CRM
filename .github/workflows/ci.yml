@@ -45,7 +45,7 @@ jobs:
           dotnet test tests/Crm.UnitTests --no-build -c Release --logger "console;verbosity=normal"
           dotnet test tests/Crm.ArchitectureTests --no-build -c Release --logger "console;verbosity=normal"
 
-      - name: Integration tests (PostgreSQL + Redis via Testcontainers)
+      - name: Integration tests (SQL Server + Redis via Testcontainers)
         run: dotnet test tests/Crm.IntegrationTests --no-build -c Release --logger "console;verbosity=normal"
 
   frontend:
@@ -67,43 +67,49 @@ jobs:
       - run: npm run build
 
   backup-restore:
-    name: Backup & restore drill
+    name: Backup & restore drill (SQL Server)
     runs-on: ubuntu-latest
+    env:
+      SA_PASSWORD: Drill_Passw0rd!
     steps:
       - uses: actions/checkout@v4
 
       - name: Build backup image
         run: docker build -t crm-backup deploy/backup
 
-      - name: Start PostgreSQL with sample data
+      - name: Start SQL Server with sample data
         run: |
+          mkdir -p sqlbackup backups files/storage && chmod 777 sqlbackup && echo "attachment" > files/storage/a.txt
           docker network create drill
-          docker run -d --name postgres --network drill -e POSTGRES_USER=crm -e POSTGRES_PASSWORD=pw -e POSTGRES_DB=crm postgres:17-alpine
-          # The image first runs a temporary init server; wait until the REAL server is up.
-          until docker logs postgres 2>&1 | grep -q "PostgreSQL init process complete"; do sleep 1; done
-          until docker exec postgres pg_isready -U crm -d crm; do sleep 1; done
-          docker exec postgres psql -U crm -d crm -c "CREATE TABLE customers(id serial primary key, name text); INSERT INTO customers(name) SELECT 'customer ' || g FROM generate_series(1, 5000) g;"
+          docker run -d --name sqlserver --network drill -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD=$SA_PASSWORD \
+            -v $PWD/sqlbackup:/var/opt/mssql/backup mcr.microsoft.com/mssql/server:2022-latest
+          SQL="docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SA_PASSWORD -C -b"
+          for i in $(seq 60); do $SQL -Q "SELECT 1" >/dev/null 2>&1 && break; sleep 2; done
+          $SQL -Q "CREATE DATABASE CrmDb"
+          $SQL -d CrmDb -Q "CREATE TABLE dbo.Customers(Id int IDENTITY PRIMARY KEY, Name nvarchar(100));
+            INSERT INTO dbo.Customers(Name) SELECT TOP (5000) CONCAT('customer ', ROW_NUMBER() OVER (ORDER BY (SELECT NULL)))
+            FROM sys.all_objects a CROSS JOIN sys.all_objects b;"
 
       - name: Back up (encrypted with a fresh key)
         run: |
-          mkdir -p backups files/storage && echo "attachment" > files/storage/a.txt
-          docker run --rm crm-backup sh -c "age-keygen 2>/dev/null" > key.txt
+          docker run --rm crm-backup age-keygen > key.txt 2>/dev/null
           RECIPIENT=$(grep -o 'age1[0-9a-z]*' key.txt)
           docker run --rm --network drill --entrypoint backup.sh \
-            -e PGHOST=postgres -e PGUSER=crm -e PGPASSWORD=pw -e PGDATABASE=crm -e BACKUP_AGE_RECIPIENT=$RECIPIENT \
-            -v $PWD/backups:/backups -v $PWD/files/storage:/data/storage:ro crm-backup
+            -e DB_HOST=sqlserver -e DB_PASSWORD=$SA_PASSWORD -e BACKUP_AGE_RECIPIENT=$RECIPIENT \
+            -v $PWD/sqlbackup:/var/opt/mssql/backup -v $PWD/backups:/backups -v $PWD/files/storage:/data/storage:ro crm-backup
           ls -la backups
-          # The encrypted dump must not contain readable data.
-          if grep -a -q "customer 42" backups/*db.dump.age; then echo "backup is NOT encrypted"; exit 1; fi
+          if grep -a -q "customer 42" backups/*db.bak.gz.age; then echo "backup is NOT encrypted"; exit 1; fi
 
       - name: Simulate disaster, then restore
         run: |
-          docker exec postgres psql -U crm -d crm -c "DROP TABLE customers;"
+          SQL="docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $SA_PASSWORD -C -b"
+          $SQL -d CrmDb -Q "DROP TABLE dbo.Customers"
           TS=$(ls backups | grep -o '[0-9]\{8\}T[0-9]\{6\}Z' | head -1)
           docker run --rm --network drill --entrypoint restore.sh \
-            -e PGHOST=postgres -e PGUSER=crm -e PGPASSWORD=pw -e PGDATABASE=crm \
-            -v $PWD/backups:/backups -v $PWD/key.txt:/run/secrets/backup-key.txt:ro crm-backup "$TS"
-          COUNT=$(docker exec postgres psql -U crm -d crm -tAc "SELECT count(*) FROM customers")
+            -e DB_HOST=sqlserver -e DB_PASSWORD=$SA_PASSWORD \
+            -v $PWD/sqlbackup:/var/opt/mssql/backup -v $PWD/backups:/backups \
+            -v $PWD/key.txt:/run/secrets/backup-key.txt:ro crm-backup "$TS"
+          COUNT=$($SQL -d CrmDb -h -1 -W -Q "SET NOCOUNT ON; SELECT COUNT(*) FROM dbo.Customers" | tr -d '[:space:]')
           echo "restored rows: $COUNT"
           test "$COUNT" = "5000"
 
@@ -126,4 +132,4 @@ jobs:
       - name: Build backup image
         run: docker build -t crm-backup deploy/backup
       - name: Validate compose file
-        run: cp .env.example .env && sed -i 's/^\(POSTGRES_PASSWORD\|REDIS_PASSWORD\|JWT_SIGNING_KEY\|ADMIN_PASSWORD\|BACKUP_AGE_RECIPIENT\)=.*/\1=ci-placeholder/' .env && docker compose config -q
+        run: cp .env.example .env && sed -i 's/^\(MSSQL_SA_PASSWORD\|REDIS_PASSWORD\|JWT_SIGNING_KEY\|ADMIN_PASSWORD\|BACKUP_AGE_RECIPIENT\)=.*/\1=ci-placeholder/' .env && docker compose config -q
