@@ -3,7 +3,7 @@
 Enterprise-grade **Customer Relationship Management** system built for scale:
 **.NET 10 · Clean Architecture · CQRS · Result pattern · PostgreSQL · Redis · Hangfire · OpenTelemetry · Next.js (SSR)**.
 
-Author: **Ahmed Yasser**
+Author: **Ahmed yasseer**
 
 ---
 
