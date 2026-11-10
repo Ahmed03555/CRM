@@ -100,10 +100,12 @@ internal static class CrmModel
 {
     public static void Build(ModelBuilder modelBuilder)
     {
-        // pg_trgm powers fast ILIKE '%term%' search via GIN indexes.
-        modelBuilder.HasPostgresExtension("pg_trgm");
+        // Human-friendly ticket numbers (TCK-1000, TCK-1001, ...) come from a database SEQUENCE:
+        // gap-tolerant, no locking, safe under concurrent inserts from many API instances.
+        modelBuilder.HasSequence<long>("TicketNumbers").StartsAt(1000).IncrementsBy(1);
+
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(CrmModel).Assembly);
         modelBuilder.ApplySoftDeleteFilters();
-        modelBuilder.UseSnakeCaseNames();
+        modelBuilder.UseConsistentTableNames();
     }
 }

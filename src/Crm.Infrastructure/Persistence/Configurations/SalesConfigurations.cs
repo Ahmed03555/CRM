@@ -30,11 +30,11 @@ internal sealed class LeadConfiguration : IEntityTypeConfiguration<Lead>
         builder.HasIndex(l => new { l.OwnerId, l.CreatedAtUtc });
         builder.HasIndex(l => l.CampaignId);
         builder.HasIndex(l => l.Source);
-        builder.HasTrigramIndex(l => l.Email);
-        builder.HasTrigramIndex(l => l.CompanyName);
+        builder.HasSearchIndex(l => l.Email);
+        builder.HasSearchIndex(l => l.CompanyName);
 
         builder.HasOne<User>().WithMany().HasForeignKey(l => l.OwnerId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<Campaign>().WithMany().HasForeignKey(l => l.CampaignId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Campaign>().WithMany().HasForeignKey(l => l.CampaignId).OnDelete(DeleteBehavior.ClientSetNull);
     }
 }
 
@@ -63,7 +63,7 @@ internal sealed class PipelineConfiguration : IEntityTypeConfiguration<Pipeline>
         builder.HasMany(p => p.Stages).WithOne().HasForeignKey(s => s.PipelineId).OnDelete(DeleteBehavior.Cascade);
         builder.Navigation(p => p.Stages).UsePropertyAccessMode(PropertyAccessMode.Field);
         // At most one default pipeline (partial unique index).
-        builder.HasIndex(p => p.IsDefault).IsUnique().HasFilter("is_default = true AND " + ConfigurationExtensions.NotDeleted);
+        builder.HasIndex(p => p.IsDefault).IsUnique().HasFilter("[IsDefault] = 1 AND " + ConfigurationExtensions.NotDeleted);
     }
 }
 
@@ -90,12 +90,11 @@ internal sealed class DealConfiguration : IEntityTypeConfiguration<Deal>
         builder.Property(d => d.Currency).HasMaxLength(3).IsFixedLength();
         builder.Property(d => d.LostReason).HasMaxLength(500);
         builder.Property(d => d.Status).HasConversion<short>();
-        builder.Property(d => d.Tags).HasColumnType("text[]");
 
         builder.HasOne(d => d.Stage).WithMany().HasForeignKey(d => d.StageId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Pipeline>().WithMany().HasForeignKey(d => d.PipelineId).OnDelete(DeleteBehavior.Restrict);
-        builder.HasOne<Company>().WithMany().HasForeignKey(d => d.CompanyId).OnDelete(DeleteBehavior.SetNull);
-        builder.HasOne<Contact>().WithMany().HasForeignKey(d => d.ContactId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Company>().WithMany().HasForeignKey(d => d.CompanyId).OnDelete(DeleteBehavior.ClientSetNull);
+        builder.HasOne<Contact>().WithMany().HasForeignKey(d => d.ContactId).OnDelete(DeleteBehavior.ClientSetNull);
         builder.HasOne<User>().WithMany().HasForeignKey(d => d.OwnerId).OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(d => d.LineItems).WithOne().HasForeignKey(i => i.DealId).OnDelete(DeleteBehavior.Cascade);
@@ -109,8 +108,7 @@ internal sealed class DealConfiguration : IEntityTypeConfiguration<Deal>
         builder.HasIndex(d => d.ExpectedCloseDate);
         builder.HasIndex(d => d.CompanyId);
         builder.HasIndex(d => d.ContactId);
-        builder.HasTrigramIndex(d => d.Title);
-        builder.HasIndex(d => d.Tags).HasMethod("gin");
+        builder.HasSearchIndex(d => d.Title);
     }
 }
 
@@ -141,6 +139,6 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(p => p.UnitPrice).HasPrecision(18, 2);
         builder.Property(p => p.Currency).HasMaxLength(3).IsFixedLength();
         builder.HasIndex(p => p.Sku).IsUnique().HasFilter(ConfigurationExtensions.NotDeleted);
-        builder.HasTrigramIndex(p => p.Name);
+        builder.HasSearchIndex(p => p.Name);
     }
 }

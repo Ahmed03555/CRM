@@ -11,14 +11,14 @@ using Crm.Infrastructure.Persistence.Outbox;
 using Crm.Infrastructure.Realtime;
 using Crm.Infrastructure.Storage;
 using Hangfire;
-using Hangfire.PostgreSql;
+using Hangfire.SqlServer;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Http.Resilience;
-using Npgsql;
+using Microsoft.Data.SqlClient;
 using Polly;
 using StackExchange.Redis;
 
@@ -47,7 +47,7 @@ public static class DependencyInjection
     {
         var writeConnection = BuildConnectionString(configuration.GetConnectionString("Database")
             ?? throw new InvalidOperationException("ConnectionStrings:Database is missing."));
-        // Reads can be served by a streaming replica; falls back to the primary when not configured.
+        // Reads can be served by a readable secondary (Always On AG); falls back to the primary when not configured.
         var replica = configuration.GetConnectionString("ReadReplica");
         var readConnection = string.IsNullOrWhiteSpace(replica) ? writeConnection : BuildConnectionString(replica);
 
@@ -58,10 +58,9 @@ public static class DependencyInjection
         // DbContext POOLING: contexts are reset and reused instead of allocated per request.
         services.AddDbContextPool<ApplicationDbContext>((sp, options) =>
         {
-            options.UseNpgsql(writeConnection, npgsql => npgsql
-                    .EnableRetryOnFailure(maxRetryCount: 3)          // transient network blips
-                    .CommandTimeout(30)
-                    .MigrationsHistoryTable("__ef_migrations_history"))
+            options.UseSqlServer(writeConnection, sql => sql
+                    .EnableRetryOnFailure(maxRetryCount: 3)          // transient errors / failover
+                    .CommandTimeout(30))
                 .ConfigureWarnings(IgnoreIntentionalWarnings)
                 .AddInterceptors(
                     sp.GetRequiredService<AuditingInterceptor>(),
@@ -71,7 +70,7 @@ public static class DependencyInjection
 
         services.AddPooledDbContextFactory<ReadDbContext>((sp, options) =>
         {
-            options.UseNpgsql(readConnection, npgsql => npgsql.EnableRetryOnFailure(3).CommandTimeout(30))
+            options.UseSqlServer(readConnection, sql => sql.EnableRetryOnFailure(3).CommandTimeout(30))
                 .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking)
                 .ConfigureWarnings(IgnoreIntentionalWarnings)
                 .AddInterceptors(sp.GetRequiredService<SlowQueryInterceptor>());
@@ -92,19 +91,18 @@ public static class DependencyInjection
         warnings.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.OptionalDependentWithoutIdentifyingPropertyWarning);
 
     /// <summary>
-    /// Npgsql CONNECTION POOLING: physical connections are kept open and reused.
-    /// Sizes are tuned per instance (N instances × MaxPoolSize must stay under max_connections,
-    /// or put PgBouncer in front for very large fleets).
+    /// SqlClient CONNECTION POOLING: physical connections are kept open and reused.
+    /// Sizes are tuned per instance (N instances × Max Pool Size must stay well under the
+    /// server's worker threads / user connections).
     /// </summary>
-    private static string BuildConnectionString(string raw) => new NpgsqlConnectionStringBuilder(raw)
+    private static string BuildConnectionString(string raw) => new SqlConnectionStringBuilder(raw)
     {
         Pooling = true,
         MinPoolSize = 5,
         MaxPoolSize = 100,
-        ConnectionIdleLifetime = 300,
-        NoResetOnClose = true,     // skip DISCARD ALL on return to the pool (faster)
-        MaxAutoPrepare = 100,      // server-side prepared statements for hot queries
-        AutoPrepareMinUsages = 2
+        MultipleActiveResultSets = false,  // MARS adds overhead; every query here is fully read
+        ConnectRetryCount = 3,             // transparent reconnect of idle broken connections
+        ApplicationName = "Crm"            // visible in sys.dm_exec_sessions / Activity Monitor
     }.ConnectionString;
 
     /// <summary>
@@ -162,11 +160,15 @@ public static class DependencyInjection
             .SetDataCompatibilityLevel(CompatibilityLevel.Version_180)
             .UseSimpleAssemblyNameTypeSerializer()
             .UseRecommendedSerializerSettings()
-            .UsePostgreSqlStorage(o => o.UseNpgsqlConnection(connection), new PostgreSqlStorageOptions
+            .UseSqlServerStorage(() => new SqlConnection(connection), new SqlServerStorageOptions
             {
-                SchemaName = "hangfire",
-                QueuePollInterval = TimeSpan.FromSeconds(1),
-                PrepareSchemaIfNecessary = true
+                SchemaName = "HangFire",
+                PrepareSchemaIfNecessary = true,
+                QueuePollInterval = TimeSpan.Zero,          // long-polling: jobs start almost instantly
+                CommandBatchMaxTimeout = TimeSpan.FromMinutes(5),
+                SlidingInvisibilityTimeout = TimeSpan.FromMinutes(5),
+                UseRecommendedIsolationLevel = true,
+                DisableGlobalLocks = true
             }));
         services.AddSingleton<IJobScheduler, HangfireJobScheduler>();
     }
@@ -226,7 +228,7 @@ public static class DependencyInjection
     private static void AddCrmHealthChecks(this IServiceCollection services, IConfiguration configuration)
     {
         var checks = services.AddHealthChecks()
-            .AddNpgSql(configuration.GetConnectionString("Database")!, name: "postgres", tags: ["ready"]);
+            .AddSqlServer(configuration.GetConnectionString("Database")!, name: "sqlserver", tags: ["ready"]);
 
         if (!string.IsNullOrWhiteSpace(configuration.GetConnectionString("Redis")))
         {

@@ -12,10 +12,10 @@ internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<A
     public ApplicationDbContext CreateDbContext(string[] args)
     {
         var connection = Environment.GetEnvironmentVariable("ConnectionStrings__Database")
-                         ?? "Host=localhost;Database=crm;Username=crm;Password=crm";
+                         ?? "Server=localhost;Database=CrmDb;Trusted_Connection=True;TrustServerCertificate=True";
 
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
-            .UseNpgsql(connection, npgsql => npgsql.MigrationsHistoryTable("__ef_migrations_history"))
+            .UseSqlServer(connection)
             .Options;
 
         return new ApplicationDbContext(options);

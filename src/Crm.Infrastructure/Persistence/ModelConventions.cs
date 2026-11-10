@@ -1,5 +1,4 @@
 using System.Linq.Expressions;
-using System.Text;
 using Crm.Domain.Common;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,8 +8,8 @@ namespace Crm.Infrastructure.Persistence;
 internal static class ModelConventions
 {
     /// <summary>
-    /// Every query automatically excludes soft-deleted rows (WHERE is_deleted = false).
-    /// Partial indexes below are declared with the same predicate so they match.
+    /// Every query automatically excludes soft-deleted rows (WHERE [IsDeleted] = 0).
+    /// Filtered indexes below are declared with the same predicate so they match.
     /// </summary>
     public static void ApplySoftDeleteFilters(this ModelBuilder modelBuilder)
     {
@@ -23,44 +22,16 @@ internal static class ModelConventions
         }
     }
 
-    /// <summary>PostgreSQL convention: snake_case tables, columns, keys and indexes (no quoting needed in SQL).</summary>
-    public static void UseSnakeCaseNames(this ModelBuilder modelBuilder)
+    /// <summary>
+    /// Table name derived from the CLR type (Company → Companies), NOT from DbSet property names,
+    /// so the write context (which has DbSets) and the read context (which has none) always map
+    /// to the very same tables.
+    /// </summary>
+    public static void UseConsistentTableNames(this ModelBuilder modelBuilder)
     {
-        foreach (var entity in modelBuilder.Model.GetEntityTypes())
+        foreach (var entity in modelBuilder.Model.GetEntityTypes().Where(e => !e.IsOwned()))
         {
-            // Table name derived from the CLR type (Company → companies), NOT from DbSet property
-            // names, so the write and the read context always map to the very same tables.
-            if (!entity.IsOwned())
-            {
-                entity.SetTableName(ToSnakeCase(Pluralize(entity.ClrType.Name)));
-            }
-
-            foreach (var property in entity.GetProperties())
-            {
-                // Owned types (e.g. Address) share the owner's row: their key IS the owner's "id" column.
-                if (entity.IsOwned() && property.IsPrimaryKey())
-                {
-                    property.SetColumnName("id");
-                    continue;
-                }
-
-                property.SetColumnName(ToSnakeCase(property.GetColumnName()));
-            }
-
-            foreach (var key in entity.GetKeys().Where(_ => !entity.IsOwned()))
-            {
-                key.SetName(ToSnakeCase(key.GetName()!));
-            }
-
-            foreach (var fk in entity.GetForeignKeys().Where(_ => !entity.IsOwned()))
-            {
-                fk.SetConstraintName(ToSnakeCase(fk.GetConstraintName()!));
-            }
-
-            foreach (var index in entity.GetIndexes())
-            {
-                index.SetDatabaseName(ToSnakeCase(index.GetDatabaseName()!));
-            }
+            entity.SetTableName(Pluralize(entity.ClrType.Name));
         }
     }
 
@@ -68,28 +39,4 @@ internal static class ModelConventions
         name.EndsWith('y') && name.Length > 1 && !"aeiou".Contains(name[^2]) ? name[..^1] + "ies"
         : name.EndsWith('s') ? name + "es"
         : name + "s";
-
-    internal static string ToSnakeCase(string name)
-    {
-        var sb = new StringBuilder(name.Length + 8);
-        for (var i = 0; i < name.Length; i++)
-        {
-            var c = name[i];
-            if (char.IsUpper(c))
-            {
-                if (i > 0 && name[i - 1] != '_' && (char.IsLower(name[i - 1]) || (i + 1 < name.Length && char.IsLower(name[i + 1]))))
-                {
-                    sb.Append('_');
-                }
-
-                sb.Append(char.ToLowerInvariant(c));
-            }
-            else
-            {
-                sb.Append(c);
-            }
-        }
-
-        return sb.ToString();
-    }
 }

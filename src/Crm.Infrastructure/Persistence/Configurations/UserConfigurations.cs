@@ -17,9 +17,9 @@ internal sealed class UserConfiguration : IEntityTypeConfiguration<User>
         // Login lookup = unique index seek. Filtered so a deleted user's e-mail can be reused.
         builder.HasIndex(u => u.Email).IsUnique().HasFilter(ConfigurationExtensions.NotDeleted);
         builder.HasIndex(u => u.TeamId);
-        builder.HasTrigramIndex(u => u.FullName);
+        builder.HasSearchIndex(u => u.FullName);
 
-        builder.HasOne(u => u.Team).WithMany().HasForeignKey(u => u.TeamId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne(u => u.Team).WithMany().HasForeignKey(u => u.TeamId).OnDelete(DeleteBehavior.ClientSetNull);
     }
 }
 

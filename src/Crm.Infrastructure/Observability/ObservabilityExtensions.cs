@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using Npgsql;
 using OpenTelemetry;
 using OpenTelemetry.Logs;
 using OpenTelemetry.Metrics;
@@ -41,13 +40,13 @@ public static class ObservabilityExtensions
                     o.RecordException = true;
                 })
                 .AddHttpClientInstrumentation(o => o.RecordException = true)
-                .AddNpgsql())
+                .AddSqlClientInstrumentation())
             .WithMetrics(metrics => metrics
                 .AddMeter(ApplicationDiagnostics.SourceName)
                 .AddAspNetCoreInstrumentation()
                 .AddHttpClientInstrumentation()
                 .AddRuntimeInstrumentation()
-                .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "System.Net.Http", "Npgsql"));
+                .AddMeter("Microsoft.AspNetCore.Hosting", "Microsoft.AspNetCore.Server.Kestrel", "System.Net.Http", "Microsoft.Data.SqlClient.EventSource"));
 
         if (useOtlp)
         {

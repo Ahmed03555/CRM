@@ -90,7 +90,7 @@ internal sealed class AuditingInterceptor(ICurrentUser currentUser, TimeProvider
         }
     }
 
-    /// <summary>Only the CHANGED columns are stored (compact jsonb), never the whole row.</summary>
+    /// <summary>Only the CHANGED columns are stored (compact JSON), never the whole row.</summary>
     private static string? Changes(EntityEntry entry, AuditAction action)
     {
         if (action == AuditAction.Deleted)

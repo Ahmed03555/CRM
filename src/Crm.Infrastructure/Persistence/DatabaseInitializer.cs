@@ -10,18 +10,11 @@ using Microsoft.Extensions.Logging;
 namespace Crm.Infrastructure.Persistence;
 
 /// <summary>
-/// Applies migrations, creates the extra SQL indexes EF cannot express, and seeds
+/// Waits for SQL Server, applies migrations (creating the database if needed) and seeds
 /// reference data (admin user, default pipeline, sample products). Idempotent.
 /// </summary>
 public static class DatabaseInitializer
 {
-    /// <summary>Expression indexes for "first last" name search (trigram on the concatenation).</summary>
-    private static readonly string[] SqlIndexes =
-    [
-        "CREATE INDEX IF NOT EXISTS ix_contacts_full_name_trgm ON contacts USING gin ((first_name || ' ' || last_name) gin_trgm_ops)",
-        "CREATE INDEX IF NOT EXISTS ix_leads_full_name_trgm ON leads USING gin ((first_name || ' ' || last_name) gin_trgm_ops)"
-    ];
-
     public static async Task InitializeAsync(IServiceProvider services, CancellationToken cancellationToken = default)
     {
         await using var scope = services.CreateAsyncScope();
@@ -37,11 +30,6 @@ public static class DatabaseInitializer
         else
         {
             await db.Database.EnsureCreatedAsync(cancellationToken);
-        }
-
-        foreach (var sql in SqlIndexes)
-        {
-            await db.Database.ExecuteSqlRawAsync(sql, cancellationToken);
         }
 
         await SeedAsync(db, scope.ServiceProvider, cancellationToken);
@@ -63,17 +51,18 @@ public static class DatabaseInitializer
                 await db.Database.CloseConnectionAsync();
                 return;
             }
-            catch (Exception ex) when (ex is Npgsql.NpgsqlException or System.Net.Sockets.SocketException or TimeoutException)
+            catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or System.Net.Sockets.SocketException or TimeoutException)
             {
                 var target = db.Database.GetDbConnection().DataSource;
                 if (attempt == attempts)
                 {
                     throw new InvalidOperationException(
-                        $"PostgreSQL is not reachable at '{target}'. Start it first — for local development run: " +
-                        "docker compose -f docker-compose.dev.yml up -d   (or fix ConnectionStrings:Database).", ex);
+                        $"SQL Server is not reachable at '{target}'. Make sure the SQL Server service is running and " +
+                        "ConnectionStrings:Database points to it (e.g. Server=.\\SQLEXPRESS or (localdb)\\MSSQLLocalDB), " +
+                        "or start one with: docker compose -f docker-compose.dev.yml up -d", ex);
                 }
 
-                logger.LogWarning("PostgreSQL at {Target} not reachable yet (attempt {Attempt}/{Attempts}), retrying…", target, attempt, attempts);
+                logger.LogWarning("SQL Server at {Target} not reachable yet (attempt {Attempt}/{Attempts}), retrying…", target, attempt, attempts);
                 await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
             }
         }

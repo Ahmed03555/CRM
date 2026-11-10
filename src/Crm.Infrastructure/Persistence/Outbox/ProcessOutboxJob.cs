@@ -9,7 +9,7 @@ namespace Crm.Infrastructure.Persistence.Outbox;
 
 /// <summary>
 /// Publishes pending outbox events to their MediatR handlers.
-/// FOR UPDATE SKIP LOCKED lets several worker instances drain the outbox concurrently
+/// UPDLOCK + READPAST lets several worker instances drain the outbox concurrently
 /// without ever processing the same message twice.
 /// </summary>
 public sealed partial class ProcessOutboxJob(ApplicationDbContext db, IPublisher publisher, TimeProvider timeProvider, ILogger<ProcessOutboxJob> logger)
@@ -29,11 +29,9 @@ public sealed partial class ProcessOutboxJob(ApplicationDbContext db, IPublisher
 
         var messages = await db.OutboxMessages
             .FromSqlRaw($"""
-                SELECT * FROM outbox_messages
-                WHERE processed_on_utc IS NULL AND attempts < {MaxAttempts}
-                ORDER BY occurred_on_utc
-                LIMIT {BatchSize}
-                FOR UPDATE SKIP LOCKED
+                SELECT TOP ({BatchSize}) * FROM [OutboxMessages] WITH (UPDLOCK, READPAST, ROWLOCK)
+                WHERE [ProcessedOnUtc] IS NULL AND [Attempts] < {MaxAttempts}
+                ORDER BY [OccurredOnUtc]
                 """)
             .ToListAsync(cancellationToken);
 

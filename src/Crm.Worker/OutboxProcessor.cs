@@ -4,7 +4,7 @@ namespace Crm.Worker;
 
 /// <summary>
 /// Drains the transactional outbox every second (much lower latency than a 1-minute cron).
-/// Safe to run on many worker replicas thanks to FOR UPDATE SKIP LOCKED.
+/// Safe to run on many worker replicas thanks to UPDLOCK + READPAST row locking.
 /// </summary>
 internal sealed partial class OutboxProcessor(IServiceScopeFactory scopeFactory, ILogger<OutboxProcessor> logger) : BackgroundService
 {
