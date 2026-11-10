@@ -37,32 +37,41 @@ public static class DatabaseInitializer
     }
 
     /// <summary>
-    /// The database container may still be starting (docker compose, Kubernetes) → retry with
+    /// The SQL Server instance may still be starting (docker compose, Kubernetes) → retry with
     /// back-off for ~30 s, then fail with a message that says exactly what to do.
+    /// We probe the server through the <c>master</c> database: the application database does not
+    /// exist yet on a first run (SQL error 4060) and is created afterwards by migrate/EnsureCreated.
     /// </summary>
     private static async Task WaitForDatabaseAsync(ApplicationDbContext db, ILogger logger, CancellationToken ct)
     {
+        var probe = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(db.Database.GetConnectionString())
+        {
+            InitialCatalog = "master",
+            Pooling = false,
+            ConnectTimeout = 5,
+        };
+
         const int attempts = 6;
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await db.Database.OpenConnectionAsync(ct);
-                await db.Database.CloseConnectionAsync();
+                await using var connection = new Microsoft.Data.SqlClient.SqlConnection(probe.ConnectionString);
+                await connection.OpenAsync(ct);
                 return;
             }
             catch (Exception ex) when (ex is Microsoft.Data.SqlClient.SqlException or System.Net.Sockets.SocketException or TimeoutException)
             {
-                var target = db.Database.GetDbConnection().DataSource;
                 if (attempt == attempts)
                 {
                     throw new InvalidOperationException(
-                        $"SQL Server is not reachable at '{target}'. Make sure the SQL Server service is running and " +
-                        "ConnectionStrings:Database points to it (e.g. Server=.\\SQLEXPRESS or (localdb)\\MSSQLLocalDB), " +
+                        $"SQL Server is not reachable at '{probe.DataSource}' ({ex.Message}). Make sure the SQL Server service is running, " +
+                        "the login can connect to it, and ConnectionStrings:Database points to it " +
+                        "(e.g. Server=.\\SQLEXPRESS or (localdb)\\MSSQLLocalDB), " +
                         "or start one with: docker compose -f docker-compose.dev.yml up -d", ex);
                 }
 
-                logger.LogWarning("SQL Server at {Target} not reachable yet (attempt {Attempt}/{Attempts}), retrying…", target, attempt, attempts);
+                logger.LogWarning("SQL Server at {Target} not reachable yet (attempt {Attempt}/{Attempts}): {Reason}", probe.DataSource, attempt, attempts, ex.Message);
                 await Task.Delay(TimeSpan.FromSeconds(attempt * 2), ct);
             }
         }
