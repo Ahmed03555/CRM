@@ -1,0 +1,58 @@
+import type { NextConfig } from "next";
+
+/**
+ * Production-grade Next.js config for the CRM front-end.
+ * - Static assets (_next/static) are served from a CDN when CDN_URL is set.
+ * - Images are re-encoded to AVIF first, WebP as fallback (much smaller than JPEG/PNG).
+ * - The React Compiler memoizes components automatically → no unnecessary re-renders.
+ * - "standalone" output → tiny Docker image (only the files the server needs).
+ */
+const apiUrl = new URL(process.env.API_URL ?? "http://localhost:5080");
+const cdnUrl = process.env.CDN_URL;
+
+const nextConfig: NextConfig = {
+  output: "standalone",
+  cacheComponents: true,
+  partialPrefetching: true,
+  reactCompiler: true,
+  poweredByHeader: false,
+  compress: true,
+  assetPrefix: cdnUrl || undefined,
+  images: {
+    formats: ["image/avif", "image/webp"],
+    minimumCacheTTL: 60 * 60 * 24 * 30,
+    remotePatterns: [
+      {
+        protocol: apiUrl.protocol.replace(":", "") as "http" | "https",
+        hostname: apiUrl.hostname,
+        port: apiUrl.port,
+        pathname: "/files/**",
+      },
+      ...(cdnUrl ? [new URL(`${cdnUrl.replace(/\/$/, "")}/**`)] : []),
+    ],
+  },
+  // Note: Next.js already serves hashed /_next/static assets with "immutable, max-age=1y",
+  // which is exactly what the CDN needs.
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      },
+    ];
+  },
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+};
+
+export default nextConfig;
