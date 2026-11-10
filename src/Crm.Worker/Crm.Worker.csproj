@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <!--
+    Background worker: processes the Hangfire queues, drains the outbox and runs
+    recurring jobs. Scales independently from the API (add replicas for more throughput).
+  -->
+  <PropertyGroup>
+    <UserSecretsId>crm-worker</UserSecretsId>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Crm.Infrastructure\Crm.Infrastructure.csproj" />
+  </ItemGroup>
+</Project>
