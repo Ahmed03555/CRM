@@ -1,0 +1,55 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="Crm.Desktop.MainWindow"
+        Width="1440" Height="920" MinWidth="1100" MinHeight="720"
+        Title="ميزان | Mizan CRM"
+        FlowDirection="RightToLeft"
+        WindowStartupLocation="CenterScreen">
+  <Grid Background="#F8F7F5" RowDefinitions="Auto,*" ColumnDefinitions="244,*">
+    <Border Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="2" Background="#161512" Padding="24,14">
+      <Grid ColumnDefinitions="*,Auto,Auto" FlowDirection="RightToLeft">
+        <StackPanel Grid.Column="0" Spacing="1">
+          <TextBlock Text="ميزان" FontSize="21" FontWeight="SemiBold" Foreground="#FFFFFF" />
+          <TextBlock Text="MIZAN CRM" FontSize="10" LetterSpacing="2" Foreground="#FF9500" />
+        </StackPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" Margin="0,0,28,0">
+          <Ellipse Width="9" Height="9" Fill="#FF9500" />
+          <TextBlock x:Name="ConnectionText" Text="غير متصل" Foreground="#E2E0DB" FontSize="13" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Grid.Column="2" x:Name="PageCaption" Text="نظرة عامة" Foreground="#E2E0DB" FontSize="14" VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Grid.Column="0" Background="#161512" Padding="16,20">
+      <Grid RowDefinitions="*,Auto">
+        <StackPanel Grid.Row="1" Spacing="8" Margin="0,20,0,0">
+          <Border Background="#2A2824" Padding="12" CornerRadius="8">
+            <StackPanel Spacing="2">
+              <TextBlock x:Name="UserNameText" Text="—" Foreground="#FFFFFF" FontWeight="SemiBold" />
+              <TextBlock x:Name="RoleText" Text="" Foreground="#B6B1A9" FontSize="12" />
+            </StackPanel>
+          </Border>
+          <Button Content="تحديث البيانات" Classes="nav" Click="RefreshClick" />
+          <Button x:Name="LogoutButton" Content="تسجيل الخروج" Classes="nav" Click="LogoutClick" />
+        </StackPanel>
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel x:Name="NavHost" Spacing="4">
+          <Button Content="نظرة عامة" Tag="overview" Classes="nav active" Click="NavigateClick" />
+          <Button Content="نقطة البيع" Tag="pos" Classes="nav" Click="NavigateClick" />
+          <Button Content="المخزون" Tag="inventory" Classes="nav" Click="NavigateClick" />
+          <Button Content="العملاء والموردون" Tag="contacts" Classes="nav" Click="NavigateClick" />
+          <Button Content="الفواتير" Tag="invoices" Classes="nav" Click="NavigateClick" />
+          <Button Content="المشتريات" Tag="purchases" Classes="nav" Click="NavigateClick" />
+          <Button Content="المصروفات" Tag="expenses" Classes="nav" Click="NavigateClick" />
+          <Button Content="الفرص" Tag="deals" Classes="nav" Click="NavigateClick" />
+          <Button Content="الإعدادات" Tag="settings" Classes="nav" Click="NavigateClick" />
+          </StackPanel>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <ScrollViewer Grid.Row="1" Grid.Column="1" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+      <Border Padding="36,28,36,48">
+        <StackPanel x:Name="MainContent" Spacing="24" />
+      </Border>
+    </ScrollViewer>
+  </Grid>
+</Window>

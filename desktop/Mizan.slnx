@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/desktop/">
+    <Project Path="Crm.Retail.Core/Crm.Retail.Core.csproj" />
+    <Project Path="Crm.Retail.Security/Crm.Retail.Security.csproj" />
+    <Project Path="Crm.Retail.Server/Crm.Retail.Server.csproj" />
+    <Project Path="Crm.LicenseTool/Crm.LicenseTool.csproj" />
+    <Project Path="Crm.Desktop/Crm.Desktop.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="Crm.Retail.Tests/Crm.Retail.Tests.csproj" />
+    <Project Path="Crm.Retail.ApiTests/Crm.Retail.ApiTests.csproj" />
+    <Project Path="Crm.Desktop.Tests/Crm.Desktop.Tests.csproj" />
+  </Folder>
+</Solution>

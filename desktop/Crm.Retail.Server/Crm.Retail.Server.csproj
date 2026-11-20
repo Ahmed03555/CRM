@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Crm.Retail.Server</RootNamespace>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(RetailProduction)' == 'true'">
+    <DefineConstants>$(DefineConstants);RETAIL_PRODUCTION</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Crm.Retail.Core/Crm.Retail.Core.csproj" />
+    <ProjectReference Include="../Crm.Retail.Security/Crm.Retail.Security.csproj" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.15" />
+  </ItemGroup>
+</Project>

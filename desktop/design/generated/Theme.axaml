@@ -1,0 +1,47 @@
+<!-- Generated from tokens.json; edit the source. -->
+<ResourceDictionary xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="CanvasBrush" Color="#f8f7f5" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#f0efed" />
+      <SolidColorBrush x:Key="BorderBrush" Color="#e2e0db" />
+      <SolidColorBrush x:Key="TextBrush" Color="#161512" />
+      <SolidColorBrush x:Key="MutedBrush" Color="#545250" />
+      <SolidColorBrush x:Key="PrimaryBrush" Color="#995900" />
+      <SolidColorBrush x:Key="OnPrimaryBrush" Color="#f8f7f5" />
+      <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#663c00" />
+      <SolidColorBrush x:Key="SidebarBrush" Color="#161512" />
+      <SolidColorBrush x:Key="OnSidebarBrush" Color="#f8f7f5" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#ff9500" />
+      <SolidColorBrush x:Key="SuccessBrush" Color="#0f6033" />
+      <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#edfaf3" />
+      <SolidColorBrush x:Key="ErrorBrush" Color="#9b1f11" />
+      <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="#fff0ee" />
+      <SolidColorBrush x:Key="WarningBrush" Color="#624f09" />
+      <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#fffbe5" />
+      <SolidColorBrush x:Key="InfoBrush" Color="#153ea8" />
+      <SolidColorBrush x:Key="InfoSurfaceBrush" Color="#edf4ff" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="CanvasBrush" Color="#0d0c0a" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#161512" />
+      <SolidColorBrush x:Key="BorderBrush" Color="#545250" />
+      <SolidColorBrush x:Key="TextBrush" Color="#f8f7f5" />
+      <SolidColorBrush x:Key="MutedBrush" Color="#c7c4bc" />
+      <SolidColorBrush x:Key="PrimaryBrush" Color="#ffaa33" />
+      <SolidColorBrush x:Key="OnPrimaryBrush" Color="#161512" />
+      <SolidColorBrush x:Key="PrimaryHoverBrush" Color="#ff9500" />
+      <SolidColorBrush x:Key="SidebarBrush" Color="#252420" />
+      <SolidColorBrush x:Key="OnSidebarBrush" Color="#f8f7f5" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#ff9500" />
+      <SolidColorBrush x:Key="SuccessBrush" Color="#edfaf3" />
+      <SolidColorBrush x:Key="SuccessSurfaceBrush" Color="#0f6033" />
+      <SolidColorBrush x:Key="ErrorBrush" Color="#fff0ee" />
+      <SolidColorBrush x:Key="ErrorSurfaceBrush" Color="#9b1f11" />
+      <SolidColorBrush x:Key="WarningBrush" Color="#fffbe5" />
+      <SolidColorBrush x:Key="WarningSurfaceBrush" Color="#624f09" />
+      <SolidColorBrush x:Key="InfoBrush" Color="#edf4ff" />
+      <SolidColorBrush x:Key="InfoSurfaceBrush" Color="#153ea8" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

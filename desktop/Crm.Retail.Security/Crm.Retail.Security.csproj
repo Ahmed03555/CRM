@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Crm.Retail.Security</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Crm.Retail.Core/Crm.Retail.Core.csproj" />
+    <EmbeddedResource Include="owner-public.pem" />
+  </ItemGroup>
+</Project>

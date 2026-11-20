@@ -1,0 +1,57 @@
+/* Generated from tokens.json; edit the source, not this file. */
+:root {
+  --color-canvas: #f8f7f5;
+  --color-surface: #f0efed;
+  --color-border: #e2e0db;
+  --color-text: #161512;
+  --color-muted: #545250;
+  --color-primary: #995900;
+  --color-onprimary: #f8f7f5;
+  --color-primaryhover: #663c00;
+  --color-sidebar: #161512;
+  --color-onsidebar: #f8f7f5;
+  --color-accent: #ff9500;
+  --color-success: #0f6033;
+  --color-successsurface: #edfaf3;
+  --color-error: #9b1f11;
+  --color-errorsurface: #fff0ee;
+  --color-warning: #624f09;
+  --color-warningsurface: #fffbe5;
+  --color-info: #153ea8;
+  --color-infosurface: #edf4ff;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-compact: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --font-size-caption: 12px;
+  --font-size-body: 14px;
+  --font-size-input: 16px;
+  --font-size-section: 20px;
+  --font-size-heading: 28px;
+}
+:root[data-theme="dark"] {
+  --color-canvas: #0d0c0a;
+  --color-surface: #161512;
+  --color-border: #545250;
+  --color-text: #f8f7f5;
+  --color-muted: #c7c4bc;
+  --color-primary: #ffaa33;
+  --color-onprimary: #161512;
+  --color-primaryhover: #ff9500;
+  --color-sidebar: #252420;
+  --color-onsidebar: #f8f7f5;
+  --color-accent: #ff9500;
+  --color-success: #edfaf3;
+  --color-successsurface: #0f6033;
+  --color-error: #fff0ee;
+  --color-errorsurface: #9b1f11;
+  --color-warning: #fffbe5;
+  --color-warningsurface: #624f09;
+  --color-info: #edf4ff;
+  --color-infosurface: #153ea8;
+}
